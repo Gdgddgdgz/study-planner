@@ -1,112 +1,167 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import icons from '../components/icons';
 
-const { ArrowRight, Check, BookOpen, Target, Clock, ChevronRight } = icons;
+const { ArrowRight, Check, BookOpen, Book, Folder, Timer } = icons;
 
 const steps = [
   {
     step: 1,
-    emoji: '👋',
-    title: 'Welcome to StudyFlow AI',
-    subtitle: 'Your AI-powered study companion',
-    description: 'StudyFlow helps you organize subjects, track tasks, run focus sessions, and get AI-generated study plans — all in one beautiful app.',
-    illustration: null,
+    Icon: Book,
+    title: 'Organize Your Subjects',
+    subtitle: 'Group coursework by class',
+    description:
+      'Create subjects with distinct colors and weekly hour targets so your tasks, progress, and notes stay organized in one place.',
+    features: ['Custom subject colors and weekly targets', 'Track hours logged per subject', 'Filter tasks by course'],
   },
   {
     step: 2,
-    emoji: '📚',
-    title: 'Organize Your Subjects',
-    subtitle: 'Keep everything structured',
-    description: 'Add all your subjects with custom colors and icons. Track your progress, study hours, and tasks for each subject separately.',
-    features: ['Custom subject colors & icons', 'Track hours spent per subject', 'Assign tasks to subjects'],
+    Icon: Folder,
+    title: 'Manage Tasks & Topic Notes',
+    subtitle: 'Keep deadlines and files together',
+    description:
+      'Break assignments into prioritized tasks and organize lecture slides, PDFs, and study summaries inside topic folders.',
+    features: ['Priority and status task filtering', 'Topic folders inside each subject', 'Upload PDFs, images, and text notes'],
   },
   {
     step: 3,
-    emoji: '⏱️',
-    title: 'Focus with Pomodoro',
-    subtitle: 'Study smarter, not harder',
-    description: 'Use our built-in focus timer with Pomodoro technique presets. Set session goals, track your streaks, and build powerful study habits.',
-    features: ['25m / 50m / 90m presets', 'Custom timer durations', 'Break reminders & streaks'],
-  },
-  {
-    step: 4,
-    emoji: '🤖',
-    title: 'Meet Your AI Study Coach',
-    subtitle: 'Personalized plans just for you',
-    description: 'Our AI analyzes your schedule, subjects, and progress to generate optimal study plans, prioritize tasks, and suggest improvement strategies.',
-    features: ['Personalized study schedules', 'Task prioritization', 'Progress insights'],
+    Icon: Timer,
+    title: 'Focus with Timed Sessions',
+    subtitle: 'Structured study and break blocks',
+    description:
+      'Run 25m, 50m, or 90m focus blocks linked to a subject and goal, and keep a record of your daily study sessions.',
+    features: ['25m, 50m, and 90m timer presets', 'Study and break phase tracking', 'Automatic session history'],
   },
 ];
 
 export default function OnboardingPage() {
   const [currentStep, setCurrentStep] = useState(0);
   const step = steps[currentStep];
+  const StepIcon = step.Icon;
   const isLast = currentStep === steps.length - 1;
 
   return (
     <div className="onboarding-container">
-      {/* Left sidebar */}
       <div className="onboarding-sidebar">
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '48px' }}>
-          <div className="logo-icon"><BookOpen size={21} strokeWidth={2.2} /></div>
-          <span className="logo-text">StudyFlow AI</span>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '40px' }}>
+          <div className="logo-icon">
+            <BookOpen size={20} strokeWidth={2.2} />
+          </div>
+          <span className="logo-text">StudyFlow</span>
         </div>
 
-        <div style={{ flex: 1 }}>
+        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '12px' }}>
           {steps.map((s, i) => (
-            <div
-              key={i}
-              style={{ display: 'flex', gap: '14px', marginBottom: '28px', cursor: 'pointer', opacity: i <= currentStep ? 1 : 0.4, transition: 'opacity 0.3s' }}
+            <button
+              key={s.step}
+              type="button"
               onClick={() => setCurrentStep(i)}
+              style={{
+                display: 'flex',
+                gap: '14px',
+                alignItems: 'flex-start',
+                textAlign: 'left',
+                padding: '10px 12px',
+                borderRadius: 'var(--radius-sm)',
+                border: '1px solid transparent',
+                background: i === currentStep ? 'var(--accent-soft)' : 'transparent',
+                cursor: 'pointer',
+                fontFamily: 'inherit',
+                opacity: i <= currentStep ? 1 : 0.65,
+              }}
             >
-              <div style={{
-                width: '32px', height: '32px', borderRadius: '50%', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center',
-                fontSize: '12px', fontWeight: 700,
-                background: i < currentStep ? '#22c55e' : i === currentStep ? 'var(--accent-primary)' : 'var(--bg-card)',
-                border: `2px solid ${i < currentStep ? '#22c55e' : i === currentStep ? 'var(--accent-primary)' : 'var(--border-color)'}`,
-                color: i <= currentStep ? 'white' : 'var(--text-muted)',
-              }}>
+              <div
+                style={{
+                  width: '30px',
+                  height: '30px',
+                  borderRadius: '50%',
+                  flexShrink: 0,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  fontSize: '12px',
+                  fontWeight: 700,
+                  background: i < currentStep ? 'var(--accent-green)' : i === currentStep ? 'var(--accent-primary)' : 'var(--bg-primary)',
+                  border: `1.5px solid ${i < currentStep ? 'var(--accent-green)' : i === currentStep ? 'var(--accent-primary)' : 'var(--border-color)'}`,
+                  color: i <= currentStep ? '#ffffff' : 'var(--text-muted)',
+                }}
+              >
                 {i < currentStep ? <Check size={12} /> : i + 1}
               </div>
               <div>
                 <div style={{ fontSize: '13px', fontWeight: 600, color: i === currentStep ? 'var(--text-primary)' : 'var(--text-secondary)' }}>
                   {s.title}
                 </div>
-                <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>{s.subtitle}</div>
+                <div className="text-xs text-muted">{s.subtitle}</div>
               </div>
-            </div>
+            </button>
           ))}
         </div>
 
-        <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>Step {currentStep + 1} of {steps.length}</div>
+        <div className="text-xs text-muted" style={{ marginTop: '24px' }}>
+          Step {currentStep + 1} of {steps.length}
+        </div>
       </div>
 
-      {/* Right content */}
       <div className="onboarding-content">
         <div style={{ maxWidth: '520px', width: '100%', textAlign: 'center' }}>
-          {/* Emoji illustration */}
-          <div style={{
-            width: '120px', height: '120px', borderRadius: '50%', margin: '0 auto 32px',
-            background: 'linear-gradient(135deg, rgba(59,130,246,0.2), rgba(20,184,166,0.2))',
-            border: '2px solid rgba(59,130,246,0.3)',
-            display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '56px',
-          }}>
-            {step.emoji}
+          <div
+            style={{
+              width: '84px',
+              height: '84px',
+              borderRadius: 'var(--radius-xl)',
+              margin: '0 auto 28px',
+              background: 'var(--accent-soft)',
+              border: '1px solid var(--accent-border)',
+              color: 'var(--accent-primary)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            <StepIcon size={34} />
           </div>
 
-          <h1 style={{ fontSize: '32px', fontWeight: 800, marginBottom: '8px', lineHeight: 1.2 }}>{step.title}</h1>
-          <p style={{ fontSize: '16px', color: 'var(--accent-secondary)', fontWeight: 500, marginBottom: '20px' }}>{step.subtitle}</p>
-          <p style={{ fontSize: '15px', color: 'var(--text-secondary)', lineHeight: 1.7, marginBottom: '32px' }}>{step.description}</p>
+          <h1 style={{ fontSize: '28px', fontWeight: 800, letterSpacing: '-0.02em', marginBottom: '8px', lineHeight: 1.2 }}>
+            {step.title}
+          </h1>
+          <p style={{ fontSize: '15px', color: 'var(--accent-primary)', fontWeight: 600, marginBottom: '16px' }}>
+            {step.subtitle}
+          </p>
+          <p className="text-secondary" style={{ fontSize: '15px', lineHeight: 1.65, marginBottom: '28px' }}>
+            {step.description}
+          </p>
 
           {step.features && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginBottom: '40px', textAlign: 'left', background: 'var(--bg-card)', borderRadius: 'var(--radius-lg)', padding: '20px 24px', border: '1px solid var(--border-color)' }}>
-              {step.features.map(f => (
+            <div
+              className="card"
+              style={{
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '12px',
+                marginBottom: '32px',
+                textAlign: 'left',
+                padding: '18px 22px',
+              }}
+            >
+              {step.features.map((f) => (
                 <div key={f} style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                  <div style={{ width: '20px', height: '20px', borderRadius: '50%', background: 'rgba(34,197,94,0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#22c55e', flexShrink: 0 }}>
+                  <div
+                    style={{
+                      width: '20px',
+                      height: '20px',
+                      borderRadius: '50%',
+                      background: 'var(--accent-green-soft)',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      color: 'var(--accent-green)',
+                      flexShrink: 0,
+                    }}
+                  >
                     <Check size={10} />
                   </div>
-                  <span style={{ fontSize: '14px' }}>{f}</span>
+                  <span className="text-sm">{f}</span>
                 </div>
               ))}
             </div>
@@ -114,25 +169,40 @@ export default function OnboardingPage() {
 
           <div style={{ display: 'flex', gap: '12px', justifyContent: 'center' }}>
             {currentStep > 0 && (
-              <button className="btn btn-secondary" style={{ minWidth: '100px', justifyContent: 'center' }} onClick={() => setCurrentStep(s => s - 1)}>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                style={{ minWidth: '100px' }}
+                onClick={() => setCurrentStep((s) => s - 1)}
+              >
                 Back
               </button>
             )}
             {isLast ? (
-              <Link to="/dashboard" className="btn btn-primary btn-lg" style={{ minWidth: '180px', justifyContent: 'center' }}>
-                Get Started 🚀
+              <Link to="/dashboard" className="btn btn-primary btn-lg" style={{ minWidth: '180px' }}>
+                Open Dashboard <ArrowRight />
               </Link>
             ) : (
-              <button className="btn btn-primary btn-lg" style={{ minWidth: '180px', justifyContent: 'center' }} onClick={() => setCurrentStep(s => s + 1)}>
+              <button
+                type="button"
+                className="btn btn-primary btn-lg"
+                style={{ minWidth: '180px' }}
+                onClick={() => setCurrentStep((s) => s + 1)}
+              >
                 Next <ArrowRight />
               </button>
             )}
           </div>
 
-          {/* Step dots */}
-          <div className="step-indicator" style={{ justifyContent: 'center', marginTop: '32px' }}>
-            {steps.map((_, i) => (
-              <div key={i} className={`step-dot ${i === currentStep ? 'active' : i < currentStep ? 'done' : ''}`} onClick={() => setCurrentStep(i)} style={{ cursor: 'pointer' }} />
+          <div className="step-indicator" style={{ justifyContent: 'center', marginTop: '28px' }}>
+            {steps.map((s, i) => (
+              <button
+                key={s.step}
+                type="button"
+                aria-label={`Go to step ${i + 1}: ${s.title}`}
+                className={`step-dot ${i === currentStep ? 'active' : i < currentStep ? 'done' : ''}`}
+                onClick={() => setCurrentStep(i)}
+              />
             ))}
           </div>
         </div>

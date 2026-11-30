@@ -2,7 +2,7 @@
 
 > **Project name:** No formal product name is defined in the repository. “Study Planner and Notes Manager” is a descriptive working title.
 >
-> **Report basis:** This report describes the source code and configuration currently in the project. Planned Amazon RDS and EC2 deployment is clearly marked as a target, not as infrastructure already provisioned.
+> **Report basis:** This report describes the source code and the AWS deployment architecture specified for this project. The repository does not include AWS infrastructure provisioning files, so details not established by the source or deployment description are identified as unverified.
 
 ## 1. Project overview
 
@@ -12,7 +12,7 @@ The application is a JavaScript full-stack project:
 
 - A React single-page application provides the user interface.
 - An Express REST API handles authentication and application data.
-- PostgreSQL stores users, subjects, notes, tasks, folders, chapters, and study sessions.
+- The backend uses PostgreSQL through `pg` and Drizzle ORM for users, subjects, notes, tasks, folders, chapters, and study sessions. The database hosting provider is not identified in the checked-in configuration.
 - Drizzle ORM defines the PostgreSQL schema and applies database migrations.
 - AWS S3 integration is implemented for uploaded note files, with local disk storage available as a development fallback.
 
@@ -99,7 +99,7 @@ frontend/
 
 ## 6. Database design
 
-The schema is defined in `backend/src/db/schema.js`. The database dialect is PostgreSQL. Primary keys are serial integer IDs, and the models use timestamps where appropriate.
+The schema is defined in `backend/src/db/schema.js`. The application uses the PostgreSQL dialect, the `pg` Node.js driver, and Drizzle ORM. Primary keys are serial integer IDs, and the models use timestamps where appropriate. The repository does not verify which provider hosts the configured PostgreSQL database; no managed database service is documented here.
 
 | Table | Purpose and notable fields |
 |---|---|
@@ -162,7 +162,7 @@ The backend reads environment variables with `dotenv`. Use `backend/.env.example
 | Variable | Purpose | Current code default/behavior |
 |---|---|---|
 | `PORT` | Backend listening port | `8000` |
-| `DATABASE_URL` | PostgreSQL connection string | Empty if unset; used by `pg` and Drizzle |
+| `DATABASE_URL` | PostgreSQL connection string | Empty if unset; used by `pg` and Drizzle. The host/provider is supplied externally and is not established by repository configuration |
 | `DATABASE_URL_POOLED` | Optional pooled database URL variable | Read by configuration, but the current connection pool uses `DATABASE_URL` |
 | `JWT_SECRET` | JWT signing and verification secret | Development fallback exists; set a unique secure value outside local development |
 | `FRONTEND_URL` | Allowed CORS origin | `http://localhost:5173` |
@@ -197,49 +197,70 @@ The frontend development server defaults to Vite's local URL (normally `http://l
 
 **Frontend:** `npm run dev`, `npm run build`, `npm run preview`, `npm run lint`. No frontend test script is defined in its manifest.
 
-## 10. Deployment: current automation and intended AWS target
+## 10. Deployment: AWS architecture and workflow
 
-### Current repository state
+### Container image and runtime
 
-The existing workflow is `backend/.github/workflows/backend-ci-cd.yml`. It triggers on pushes to `main`, uses a **self-hosted** GitHub Actions runner, selects Node 22, runs `npm ci` in `backend`, invokes `npm run build --if-present`, and runs `sudo pm2 restart backend`.
+The backend is containerized with the checked-in `backend/Dockerfile`. It uses Node.js 22 Alpine, installs the backend dependencies, copies the application source and Drizzle files, exposes port `8000`, and starts the API with `node src/server.js`. The deployment image is named `study-planner-backend`.
 
-This is backend-focused automation. The checked-in workflow does **not** build or deploy the frontend, provision EC2 or RDS, apply database migrations, or run a test suite. A self-hosted runner may be hosted on an EC2 instance, but the workflow itself does not establish that fact. Treat the Amazon RDS and EC2 setup below as the intended deployment plan until the AWS resources and pipeline are configured and verified.
+Amazon ECR stores this Docker image as the container image registry. Amazon ECS, using AWS Fargate, runs the image as backend tasks managed by an ECS service. Fargate provides the task compute runtime without requiring the project to manage the underlying container hosts. The ECS service manages the backend tasks, and the ALB target group uses health checks to determine which tasks can receive requests.
 
-### Intended deployment architecture
+### Request flow and network
 
 ```text
-Users
-  └── Frontend served from the EC2 deployment (for example, through a web server)
-        └── HTTPS/API requests
-              └── Node.js + Express backend on EC2, managed by PM2
-                    ├── PostgreSQL connection over a private network
-                    │     └── Amazon RDS for PostgreSQL
-                    └── Uploaded study files
-                          └── Amazon S3
+User / browser
+      |
+      v
+AWS CloudFront distribution
+      |
+      v
+Application Load Balancer (ALB)
+      | forwards requests to healthy targets
+      v
+ECS service on AWS Fargate
+      |
+      v
+Study Planner backend container (port 8000)
+
+Amazon ECR -- supplies the study-planner-backend image --> ECS Fargate tasks
+
+VPC -- provides the deployment network
+Security groups -- control allowed traffic between the ALB and ECS tasks
 ```
 
-The database schema and drivers are PostgreSQL-based, so Amazon RDS for PostgreSQL is the direct fit. The backend should receive the RDS connection string through `DATABASE_URL`. Configure `FRONTEND_URL` and `VITE_BACKEND_URL` for the deployed origins and API URL.
+CloudFront is the distribution layer in front of the deployed application and receives user requests before they reach the ALB. The ALB is the application entry point behind CloudFront; it routes incoming HTTP requests to healthy ECS task targets registered in its target group. The ECS tasks run the Express backend container. ECR supplies the image ECS uses when starting tasks. The VPC provides the AWS networking boundary, while security groups govern permitted network traffic between the ALB and ECS tasks.
 
-### Suggested CI/CD stages for the target
+The project description establishes a VPC and security groups, but the repository does not contain the infrastructure definitions or identify subnet placement, CIDR ranges, listener rules, target-group health-check settings, or detailed security-group rules. Accordingly, no public/private subnet arrangement or specific rule is asserted in this report. The documented request path is the backend path; the repository does not specify CloudFront origin behavior or how frontend static assets are hosted.
 
-1. **Validate:** Install locked dependencies; run frontend lint and production build; add and run meaningful backend tests before treating the backend as validated.
-2. **Prepare artifacts:** Build the frontend and package the backend for deployment.
-3. **Deploy:** Deliver the frontend and backend to the EC2 deployment target and restart/reload the backend through PM2.
-4. **Database change control:** Apply Drizzle migrations as an explicit, controlled deployment step after backup/review practices are in place; do not silently couple unreviewed schema changes to every restart.
-5. **Verify:** Check the API health response and confirm that the deployed frontend can reach the backend and RDS.
+### Deployment workflow
 
-For production, keep RDS inaccessible from the public internet where possible and allow database ingress only from the backend/EC2 security group. Store deployment and database secrets in an appropriate secret store or protected GitHub Actions secrets, not in the repository. Prefer an EC2 IAM role for access to S3 rather than long-lived AWS access keys on the instance. Use HTTPS and configure the frontend CORS origin to the actual deployed origin.
+1. The backend application is packaged as a Docker container using `backend/Dockerfile`.
+2. A Docker image named `study-planner-backend` is built from the backend application.
+3. The image is pushed to Amazon ECR, which stores and versions the container image for deployment.
+4. Amazon ECS Fargate pulls the configured image from ECR when it needs to run or replace backend tasks.
+5. The ECS service runs and manages the backend container tasks.
+6. The ALB receives incoming HTTP requests and forwards them through its target group to healthy ECS tasks.
+7. CloudFront provides the distribution layer in front of the application, forwarding requests along the configured origin path toward the ALB.
+
+### Database and other application services
+
+The checked-in application configuration verifies PostgreSQL as the database engine: the backend connects through `pg` and Drizzle using the externally supplied `DATABASE_URL`. It does not verify the database hosting provider. No Amazon RDS or AWS-managed PostgreSQL deployment is part of the architecture described here. The repository also implements optional Amazon S3 storage for uploaded note files; this is a separate application capability from the ECR container-image registry.
+
+### Repository automation
+
+The existing workflow is `backend/.github/workflows/backend-ci-cd.yml`. It triggers on pushes to `main`, uses a self-hosted GitHub Actions runner, selects Node 22, runs `npm ci` in `backend`, invokes `npm run build --if-present`, and runs `sudo pm2 restart backend`. The checked-in workflow does not build or push the Docker image, update an ECS service, configure CloudFront or the ALB, provision AWS networking, deploy the frontend, run database migrations, or run a test suite. Therefore, it describes a separate existing automation workflow and should not be presented as the deployment pipeline for the AWS container architecture above.
 
 ## 11. Current gaps and items to confirm
 
-- Confirm the formal project name and the final production frontend hosting arrangement.
-- Provision and document the intended AWS region, EC2 instance, RDS PostgreSQL instance, VPC/security groups, S3 bucket, DNS, and HTTPS setup.
-- Update CI/CD so it builds/deploys the frontend as well as the backend and has an explicit, safe migration strategy.
+- Confirm the formal project name and how the frontend is hosted and routed through CloudFront.
+- The repository does not identify the PostgreSQL hosting provider; confirm the configured database host if it should be documented.
+- AWS resource definitions are not checked in. Confirm the region, subnet layout, ALB listener and target-group settings, health checks, and specific security-group rules if these details are required in the final infrastructure record.
+- The current GitHub Actions workflow uses PM2 and does not build/push to ECR or deploy to ECS. Confirm whether a separate deployment process performs those steps.
+- Confirm how deployment secrets and AWS permissions are provided to the image build and ECS tasks.
 - Add backend automated tests; the existing backend `test` script is only a placeholder.
-- Review production configuration before deployment: replace the development JWT fallback, restrict CORS to the deployed frontend, and avoid permanent public file URLs if private access is required.
-- Verify whether the deployed backend should rely on environment-injected AWS credentials/IAM roles; the current helper is written to read static access-key environment variables.
-- Confirm backup, restore, monitoring, logging, and database migration rollback procedures for the production environment.
+- Review production configuration: replace the development JWT fallback, restrict CORS to the deployed frontend, and avoid permanent public file URLs if private access is required.
+- Confirm backup, restore, monitoring, logging, and database migration procedures for the deployed environment.
 
 ## 12. Short presentation summary
 
-“This project is a full-stack study planner and notes manager. The React frontend communicates with an Express API. The API uses JWT authentication and bcrypt password hashing, while Drizzle ORM stores user, subject, folder, chapter, note, task, and study-session data in PostgreSQL. Uploaded study files can be stored in Amazon S3. The deployment target is an EC2-hosted application using Amazon RDS for PostgreSQL, with CI/CD to validate and deploy changes. The repository currently contains a basic backend GitHub Actions/PM2 workflow; the frontend deployment, RDS/EC2 provisioning, migrations in CI/CD, and backend tests still need to be completed and verified.”
+"This project is a full-stack study planner and notes manager. The React frontend communicates with an Express API. The API uses JWT authentication and bcrypt password hashing, while Drizzle ORM and the `pg` driver connect to PostgreSQL using an externally supplied `DATABASE_URL`; the repository does not identify the database host. Uploaded study files can use Amazon S3. For backend deployment, the Docker image named `study-planner-backend` is stored in Amazon ECR and run by an ECS service on AWS Fargate. User requests pass through CloudFront to an Application Load Balancer, which routes them to healthy ECS tasks. The deployment uses a VPC and security groups; subnet placement and detailed rules are not verified in the repository. The checked-in GitHub Actions workflow still runs a PM2 restart and does not itself deploy the AWS container architecture."

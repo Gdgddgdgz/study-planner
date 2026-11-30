@@ -1,17 +1,16 @@
-import React, { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useState, useEffect } from 'react';
 import AppLayout from '../components/AppLayout';
 import icons from '../components/icons';
 import { useTasks, useCreateTask, useToggleTask, useDeleteTask } from '../hooks/useTasks';
 import { useSubjects } from '../hooks/useSubjects';
 
-const { Check, Calendar, Clock, Flag, Trash, Edit, Plus, ChevronRight, X } = icons;
+const { Check, Calendar, Trash, Plus, X, CheckCircle } = icons;
 
 const subjectColors = {
-  'Computer Science': '#3b82f6',
-  'Physics': '#14b8a6',
-  'Mathematics': '#22c55e',
-  'Chemistry': '#f59e0b',
+  'Computer Science': '#2563eb',
+  Physics: '#0f766e',
+  Mathematics: '#15803d',
+  Chemistry: '#b45309',
 };
 
 const priorityColors = { high: 'badge-red', medium: 'badge-amber', low: 'badge-gray' };
@@ -23,14 +22,25 @@ export default function TasksPage() {
   const [showModal, setShowModal] = useState(false);
   const [newTask, setNewTask] = useState({ title: '', subject: 'Computer Science', due: '', priority: 'medium' });
 
-  // TanStack Query Hooks
   const { data: tasks = [], isLoading } = useTasks(activeFilter, activeSubject);
   const { data: userSubjects = [] } = useSubjects();
   const createTaskMutation = useCreateTask();
   const toggleTaskMutation = useToggleTask();
   const deleteTaskMutation = useDeleteTask();
 
-  const subjectsList = ['All', ...new Set(userSubjects.map((s) => s.name).concat(['Computer Science', 'Physics', 'Mathematics', 'Chemistry']))];
+  useEffect(() => {
+    if (!showModal) return;
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') setShowModal(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [showModal]);
+
+  const subjectsList = [
+    'All',
+    ...new Set(userSubjects.map((s) => s.name).concat(['Computer Science', 'Physics', 'Mathematics', 'Chemistry'])),
+  ];
 
   const handleToggle = (id) => {
     toggleTaskMutation.mutate(id);
@@ -59,25 +69,37 @@ export default function TasksPage() {
     <>
       <AppLayout title="Tasks" onAddClick={() => setShowModal(true)}>
         {/* Quick Stats */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '16px', marginBottom: '24px' }}>
+        <div className="stat-grid-3">
           {[
-            { label: 'Total Tasks', value: tasks.length, color: 'var(--accent-secondary)' },
-            { label: 'Pending', value: pending, color: '#f59e0b' },
-            { label: 'Completed', value: completed, color: '#22c55e' },
+            { label: 'Shown Tasks', value: tasks.length, color: 'var(--accent-primary)' },
+            { label: 'Pending', value: pending, color: 'var(--accent-amber)' },
+            { label: 'Completed', value: completed, color: 'var(--accent-green)' },
           ].map((s) => (
-            <div key={s.label} className="card card-sm" style={{ textAlign: 'center' }}>
-              <div style={{ fontSize: '28px', fontWeight: 700, color: s.color }}>{s.value}</div>
-              <div style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>{s.label}</div>
+            <div key={s.label} className="stat-card">
+              <span className="stat-label">{s.label}</span>
+              <div className="stat-value" style={{ color: s.color }}>
+                {s.value}
+              </div>
             </div>
           ))}
         </div>
 
         {/* Filters */}
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px', flexWrap: 'wrap', gap: '8px' }}>
-          <div className="filter-row">
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            marginBottom: '16px',
+            flexWrap: 'wrap',
+            gap: '10px',
+          }}
+        >
+          <div className="filter-row" role="group" aria-label="Task status filter">
             {filters.map((f) => (
               <button
                 key={f}
+                type="button"
                 className={`filter-chip ${activeFilter === f ? 'active' : ''}`}
                 onClick={() => setActiveFilter(f)}
               >
@@ -85,10 +107,11 @@ export default function TasksPage() {
               </button>
             ))}
           </div>
-          <div className="filter-row">
+          <div className="filter-row" role="group" aria-label="Subject filter">
             {subjectsList.map((s) => (
               <button
                 key={s}
+                type="button"
                 className={`filter-chip ${activeSubject === s ? 'active' : ''}`}
                 onClick={() => setActiveSubject(s)}
               >
@@ -99,44 +122,52 @@ export default function TasksPage() {
         </div>
 
         {/* Task List */}
-        <div className="card" style={{ padding: '8px 24px' }}>
+        <div className="card" style={{ padding: '8px 22px' }}>
           {isLoading ? (
             <div style={{ textAlign: 'center', padding: '40px', color: 'var(--text-muted)' }}>
               Loading tasks...
             </div>
           ) : tasks.length === 0 ? (
             <div className="empty-state">
-              <div className="empty-icon">✅</div>
-              <div className="empty-title">All caught up!</div>
-              <div className="empty-text">No tasks match your current filters. Great job staying on top of things!</div>
-              <button className="btn btn-primary" onClick={() => setShowModal(true)}>
+              <div className="empty-icon">
+                <CheckCircle size={26} />
+              </div>
+              <div className="empty-title">No matching tasks</div>
+              <div className="empty-text">
+                No tasks match your current filters. Switch filters or add a new task to stay on schedule.
+              </div>
+              <button type="button" className="btn btn-primary" onClick={() => setShowModal(true)}>
                 <Plus size={16} /> Add New Task
               </button>
             </div>
           ) : (
             tasks.map((task) => (
               <div key={task.id} className="task-item" style={{ padding: '14px 0' }}>
-                <div
+                <button
+                  type="button"
                   className={`task-checkbox ${task.done ? 'done' : ''}`}
                   onClick={() => handleToggle(task.id)}
-                  style={{ cursor: 'pointer' }}
+                  aria-label={task.done ? `Mark "${task.title}" as pending` : `Mark "${task.title}" as completed`}
+                  aria-pressed={!!task.done}
                 >
-                  {task.done && <Check size={10} />}
-                </div>
+                  {task.done && <Check size={11} />}
+                </button>
                 <div className="task-info">
-                  <div className={`task-title ${task.done ? 'done' : ''}`} style={{ fontSize: '14px', marginBottom: '4px' }}>
-                    {task.title}
-                  </div>
+                  <div className={`task-title ${task.done ? 'done' : ''}`}>{task.title}</div>
                   <div className="task-meta">
-                    {task.due && <span className="task-meta-item"><Calendar /> {task.due}</span>}
+                    {task.due && (
+                      <span className="task-meta-item">
+                        <Calendar /> {task.due}
+                      </span>
+                    )}
                     <span
                       style={{
                         display: 'inline-flex',
                         alignItems: 'center',
-                        gap: '4px',
-                        fontSize: '11px',
-                        color: subjectColors[task.subject] || 'var(--accent-secondary)',
-                        fontWeight: 500,
+                        gap: '5px',
+                        fontSize: '12px',
+                        color: subjectColors[task.subject] || 'var(--text-secondary)',
+                        fontWeight: 600,
                       }}
                     >
                       <span
@@ -144,7 +175,7 @@ export default function TasksPage() {
                           width: '6px',
                           height: '6px',
                           borderRadius: '50%',
-                          background: subjectColors[task.subject] || 'var(--accent-secondary)',
+                          background: subjectColors[task.subject] || 'var(--accent-primary)',
                           display: 'inline-block',
                         }}
                       />
@@ -157,10 +188,11 @@ export default function TasksPage() {
                     {task.priority}
                   </span>
                   <button
-                    className="icon-btn"
+                    type="button"
+                    className="icon-btn icon-btn-subtle icon-btn-danger"
                     onClick={() => handleDelete(task.id)}
+                    aria-label={`Delete task "${task.title}"`}
                     title="Delete task"
-                    style={{ width: '28px', height: '28px', border: 'none', background: 'transparent', color: '#ef4444' }}
                   >
                     <Trash />
                   </button>
@@ -168,21 +200,38 @@ export default function TasksPage() {
               </div>
             ))
           )}
-        </div>{/* ← FIX: closes the Task List card */}
+        </div>
       </AppLayout>
 
       {/* Add Task Modal */}
       {showModal && (
-        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(4px)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000 }}>
-          <div className="card" style={{ width: '460px', padding: '28px' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '24px' }}>
-              <h3 style={{ fontSize: '18px', fontWeight: 700 }}>Add New Task</h3>
-              <button className="icon-btn" onClick={() => setShowModal(false)} style={{ border: 'none' }}><X size={16} /></button>
+        <div
+          className="modal-backdrop"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShowModal(false);
+          }}
+        >
+          <div className="card modal-card" role="dialog" aria-modal="true" aria-labelledby="add-task-title">
+            <div className="section-header" style={{ marginBottom: '20px' }}>
+              <h3 id="add-task-title" style={{ fontSize: '18px', fontWeight: 700 }}>
+                Add New Task
+              </h3>
+              <button
+                type="button"
+                className="icon-btn icon-btn-subtle"
+                onClick={() => setShowModal(false)}
+                aria-label="Close dialog"
+              >
+                <X size={16} />
+              </button>
             </div>
             <form onSubmit={handleAddTask} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
               <div className="form-group">
-                <label className="form-label">Task Title</label>
+                <label className="form-label" htmlFor="task-title-input">
+                  Task Title
+                </label>
                 <input
+                  id="task-title-input"
                   className="form-input"
                   placeholder="e.g., Complete Assignment 3"
                   value={newTask.title}
@@ -191,21 +240,29 @@ export default function TasksPage() {
                 />
               </div>
               <div className="form-group">
-                <label className="form-label">Subject</label>
+                <label className="form-label" htmlFor="task-subject-select">
+                  Subject
+                </label>
                 <select
+                  id="task-subject-select"
                   className="form-input form-select"
                   value={newTask.subject}
                   onChange={(e) => setNewTask((p) => ({ ...p, subject: e.target.value }))}
                 >
-                  {subjectsList.filter((s) => s !== 'All').map((s) => (
-                    <option key={s}>{s}</option>
-                  ))}
+                  {subjectsList
+                    .filter((s) => s !== 'All')
+                    .map((s) => (
+                      <option key={s}>{s}</option>
+                    ))}
                 </select>
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
                 <div className="form-group">
-                  <label className="form-label">Due Date</label>
+                  <label className="form-label" htmlFor="task-due-input">
+                    Due Date
+                  </label>
                   <input
+                    id="task-due-input"
                     type="date"
                     className="form-input"
                     value={newTask.due}
@@ -213,8 +270,11 @@ export default function TasksPage() {
                   />
                 </div>
                 <div className="form-group">
-                  <label className="form-label">Priority</label>
+                  <label className="form-label" htmlFor="task-priority-select">
+                    Priority
+                  </label>
                   <select
+                    id="task-priority-select"
                     className="form-input form-select"
                     value={newTask.priority}
                     onChange={(e) => setNewTask((p) => ({ ...p, priority: e.target.value }))}
@@ -225,11 +285,21 @@ export default function TasksPage() {
                   </select>
                 </div>
               </div>
-              <div style={{ display: 'flex', gap: '10px', marginTop: '8px' }}>
-                <button type="button" className="btn btn-secondary" onClick={() => setShowModal(false)} style={{ flex: 1, justifyContent: 'center' }}>
+              <div style={{ display: 'flex', gap: '10px', marginTop: '6px' }}>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() => setShowModal(false)}
+                  style={{ flex: 1 }}
+                >
                   Cancel
                 </button>
-                <button type="submit" className="btn btn-primary" style={{ flex: 1, justifyContent: 'center' }} disabled={createTaskMutation.isPending}>
+                <button
+                  type="submit"
+                  className="btn btn-primary"
+                  style={{ flex: 1 }}
+                  disabled={createTaskMutation.isPending}
+                >
                   {createTaskMutation.isPending ? 'Adding...' : 'Add Task'}
                 </button>
               </div>

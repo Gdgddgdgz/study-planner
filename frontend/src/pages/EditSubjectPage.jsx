@@ -1,14 +1,12 @@
-import React, { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import Sidebar from '../components/Sidebar';
-import Topbar from '../components/Topbar';
+import AppLayout from '../components/AppLayout';
 import icons from '../components/icons';
 import { useSubject, useUpdateSubject, useDeleteSubject } from '../hooks/useSubjects';
 
-const { ArrowRight, Trash, Check } = icons;
+const { Trash, Check, Book } = icons;
 
-const colorOptions = ['#3b82f6', '#22c55e', '#14b8a6', '#f59e0b', '#ec4899', '#2563eb', '#ef4444', '#06b6d4', '#f97316'];
-const iconOptions = ['💻', '📐', '⚡', '🧪', '📖', '📊', '🔬', '🎨', '🏛️', '🌍'];
+const colorOptions = ['#2563eb', '#15803d', '#0f766e', '#b45309', '#be185d', '#4338ca', '#b91c1c', '#0369a1'];
 
 export default function EditSubjectPage() {
   const navigate = useNavigate();
@@ -18,37 +16,42 @@ export default function EditSubjectPage() {
   const updateSubjectMutation = useUpdateSubject();
   const deleteSubjectMutation = useDeleteSubject();
 
-  const [form, setForm] = useState({
-    name: '',
-    description: '',
-    color: '#3b82f6',
-    icon: '💻',
-    targetHours: '10',
-    notes: '',
-  });
+  const [error, setError] = useState('');
+  const [draft, setDraft] = useState(null);
 
-  useEffect(() => {
-    if (subjectData) {
-      setForm({
-        name: subjectData.name || '',
-        description: subjectData.description || '',
-        color: subjectData.color || '#3b82f6',
-        icon: subjectData.icon || '💻',
-        targetHours: String(subjectData.targetHours || 10),
-        notes: subjectData.notes || '',
-      });
-    }
-  }, [subjectData]);
+  const baseForm = {
+    name: subjectData?.name || '',
+    description: subjectData?.description || '',
+    color: subjectData?.color || '#2563eb',
+    icon: subjectData?.icon || '',
+    targetHours: String(subjectData?.targetHours || 10),
+    notes: subjectData?.notes || '',
+  };
+
+  const form = draft ? { ...baseForm, ...draft } : baseForm;
+  const setForm = (updater) => {
+    setDraft((prev) => {
+      const current = prev ? { ...baseForm, ...prev } : baseForm;
+      return typeof updater === 'function' ? updater(current) : updater;
+    });
+  };
 
   const handleSave = (e) => {
     e.preventDefault();
-    if (!form.name.trim()) return alert('Subject name is required');
+    setError('');
+    if (!form.name.trim()) {
+      setError('Subject name is required.');
+      return;
+    }
 
     updateSubjectMutation.mutate(
       { id, ...form },
       {
         onSuccess: () => {
           navigate('/subjects');
+        },
+        onError: (err) => {
+          setError(err?.response?.data?.message || err?.message || 'Failed to save subject changes.');
         },
       }
     );
@@ -65,164 +68,152 @@ export default function EditSubjectPage() {
 
   if (isLoading) {
     return (
-      <div className="app-layout">
-        <Sidebar />
-        <div className="main-content">
-          <Topbar title="Edit Subject" />
-          <div className="page-content" style={{ textAlign: 'center', padding: '60px', color: 'var(--text-muted)' }}>
-            Loading subject details...
-          </div>
+      <AppLayout title="Edit Subject">
+        <div style={{ textAlign: 'center', padding: '60px', color: 'var(--text-muted)' }}>
+          Loading subject details...
         </div>
-      </div>
+      </AppLayout>
     );
   }
 
   return (
-    <div className="app-layout">
-      <Sidebar />
-      <div className="main-content">
-        <Topbar title="Edit Subject" />
-        <div className="page-content" style={{ maxWidth: '640px' }}>
-          {/* Preview Card */}
+    <AppLayout title="Edit Subject">
+      <div style={{ maxWidth: '640px' }}>
+        {/* Preview Card */}
+        <div
+          className="card mb-24"
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '16px',
+          }}
+        >
           <div
-            className="card mb-24"
             style={{
+              width: '44px',
+              height: '44px',
+              borderRadius: 'var(--radius-sm)',
+              background: `${form.color}16`,
+              border: `1px solid ${form.color}33`,
+              color: form.color,
               display: 'flex',
               alignItems: 'center',
-              gap: '16px',
-              borderLeft: `4px solid ${form.color}`,
-              background: 'rgba(59,130,246,0.05)',
+              justifyContent: 'center',
+              flexShrink: 0,
             }}
           >
-            <div style={{ fontSize: '40px' }}>{form.icon}</div>
-            <div>
-              <div style={{ fontWeight: 700, fontSize: '18px' }}>{form.name || 'Subject Name'}</div>
-              <div style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>
-                {form.description || 'Description'}
-              </div>
+            <Book />
+          </div>
+          <div style={{ minWidth: 0 }}>
+            <div style={{ fontWeight: 700, fontSize: '18px' }}>{form.name || 'Subject Name'}</div>
+            <div className="text-sm text-secondary">
+              {form.description || 'No description'}
+            </div>
+          </div>
+        </div>
+
+        <form onSubmit={handleSave} className="card" style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+          {error && (
+            <div className="alert-banner error" role="alert">
+              <span>{error}</span>
+            </div>
+          )}
+
+          <div className="form-group">
+            <label className="form-label" htmlFor="edit-subject-name">
+              Subject Name *
+            </label>
+            <input
+              id="edit-subject-name"
+              className="form-input"
+              value={form.name}
+              onChange={(e) => setForm((p) => ({ ...p, name: e.target.value }))}
+              placeholder="e.g., Computer Science"
+              required
+            />
+          </div>
+
+          <div className="form-group">
+            <label className="form-label" htmlFor="edit-subject-desc">
+              Description
+            </label>
+            <input
+              id="edit-subject-desc"
+              className="form-input"
+              value={form.description}
+              onChange={(e) => setForm((p) => ({ ...p, description: e.target.value }))}
+              placeholder="Topics covered in this subject"
+            />
+          </div>
+
+          <div className="form-group">
+            <label className="form-label" htmlFor="edit-subject-hours">
+              Weekly Target Hours
+            </label>
+            <input
+              id="edit-subject-hours"
+              type="number"
+              className="form-input"
+              value={form.targetHours}
+              onChange={(e) => setForm((p) => ({ ...p, targetHours: e.target.value }))}
+              placeholder="e.g., 10"
+              style={{ width: '130px' }}
+            />
+          </div>
+
+          {/* Color Picker */}
+          <div className="form-group">
+            <span className="form-label">Subject Color</span>
+            <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+              {colorOptions.map((c) => (
+                <button
+                  key={c}
+                  type="button"
+                  className={`swatch-btn ${form.color === c ? 'selected' : ''}`}
+                  onClick={() => setForm((p) => ({ ...p, color: c }))}
+                  style={{ background: c, width: '30px', height: '30px' }}
+                  aria-label={`Select color ${c}`}
+                  aria-pressed={form.color === c}
+                />
+              ))}
             </div>
           </div>
 
-          <form onSubmit={handleSave} className="card" style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-            <div className="form-group">
-              <label className="form-label">Subject Name *</label>
-              <input
-                className="form-input"
-                value={form.name}
-                onChange={(e) => setForm((p) => ({ ...p, name: e.target.value }))}
-                placeholder="e.g., Computer Science"
-                required
-              />
-            </div>
+          <div className="form-group">
+            <label className="form-label" htmlFor="edit-subject-notes">
+              Notes / Study Tips
+            </label>
+            <textarea
+              id="edit-subject-notes"
+              className="form-input"
+              rows={3}
+              value={form.notes}
+              onChange={(e) => setForm((p) => ({ ...p, notes: e.target.value }))}
+              placeholder="Any notes about this subject..."
+              style={{ resize: 'vertical' }}
+            />
+          </div>
 
-            <div className="form-group">
-              <label className="form-label">Description</label>
-              <input
-                className="form-input"
-                value={form.description}
-                onChange={(e) => setForm((p) => ({ ...p, description: e.target.value }))}
-                placeholder="Topics covered in this subject"
-              />
-            </div>
-
-            <div className="form-group">
-              <label className="form-label">Weekly Target Hours</label>
-              <input
-                type="number"
-                className="form-input"
-                value={form.targetHours}
-                onChange={(e) => setForm((p) => ({ ...p, targetHours: e.target.value }))}
-                placeholder="e.g., 10"
-                style={{ width: '120px' }}
-              />
-            </div>
-
-            {/* Color Picker */}
-            <div className="form-group">
-              <label className="form-label">Subject Color</label>
-              <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
-                {colorOptions.map((c) => (
-                  <div
-                    key={c}
-                    onClick={() => setForm((p) => ({ ...p, color: c }))}
-                    style={{
-                      width: '32px',
-                      height: '32px',
-                      borderRadius: '50%',
-                      background: c,
-                      cursor: 'pointer',
-                      border: `3px solid ${form.color === c ? 'white' : 'transparent'}`,
-                      outline: `2px solid ${form.color === c ? c : 'transparent'}`,
-                      outlineOffset: '2px',
-                      transition: 'all 0.15s',
-                    }}
-                  />
-                ))}
-              </div>
-            </div>
-
-            {/* Icon Picker */}
-            <div className="form-group">
-              <label className="form-label">Subject Icon</label>
-              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-                {iconOptions.map((ic) => (
-                  <div
-                    key={ic}
-                    onClick={() => setForm((p) => ({ ...p, icon: ic }))}
-                    style={{
-                      width: '44px',
-                      height: '44px',
-                      borderRadius: 'var(--radius-sm)',
-                      cursor: 'pointer',
-                      fontSize: '22px',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      background: form.icon === ic ? 'rgba(59,130,246,0.2)' : 'var(--bg-secondary)',
-                      border: `2px solid ${form.icon === ic ? 'var(--accent-primary)' : 'var(--border-color)'}`,
-                      transition: 'all 0.15s',
-                    }}
-                  >
-                    {ic}
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            <div className="form-group">
-              <label className="form-label">Notes / Study Tips</label>
-              <textarea
-                className="form-input"
-                rows={3}
-                value={form.notes}
-                onChange={(e) => setForm((p) => ({ ...p, notes: e.target.value }))}
-                placeholder="Any notes about this subject..."
-                style={{ resize: 'vertical' }}
-              />
-            </div>
-
-            {/* Action Buttons */}
-            <div style={{ display: 'flex', gap: '12px', marginTop: '4px' }}>
-              <button
-                type="button"
-                className="btn btn-danger"
-                style={{ gap: '6px' }}
-                onClick={handleDelete}
-                disabled={deleteSubjectMutation.isPending}
-              >
-                <Trash /> {deleteSubjectMutation.isPending ? 'Deleting...' : 'Delete Subject'}
-              </button>
-              <div style={{ flex: 1 }} />
-              <button type="button" className="btn btn-secondary" onClick={() => navigate('/subjects')}>
-                Cancel
-              </button>
-              <button type="submit" className="btn btn-primary" disabled={updateSubjectMutation.isPending}>
-                <Check size={14} /> {updateSubjectMutation.isPending ? 'Saving...' : 'Save Changes'}
-              </button>
-            </div>
-          </form>
-        </div>
+          {/* Action Buttons */}
+          <div style={{ display: 'flex', gap: '10px', marginTop: '4px', flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="btn btn-danger"
+              onClick={handleDelete}
+              disabled={deleteSubjectMutation.isPending}
+            >
+              <Trash /> {deleteSubjectMutation.isPending ? 'Deleting...' : 'Delete Subject'}
+            </button>
+            <div style={{ flex: 1 }} />
+            <button type="button" className="btn btn-secondary" onClick={() => navigate('/subjects')}>
+              Cancel
+            </button>
+            <button type="submit" className="btn btn-primary" disabled={updateSubjectMutation.isPending}>
+              <Check size={14} /> {updateSubjectMutation.isPending ? 'Saving...' : 'Save Changes'}
+            </button>
+          </div>
+        </form>
       </div>
-    </div>
+    </AppLayout>
   );
 }

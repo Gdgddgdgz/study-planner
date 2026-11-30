@@ -1,7 +1,6 @@
-import React, { useState, useEffect } from 'react';
-import { useSearchParams, Link } from 'react-router-dom';
-import Sidebar from '../components/Sidebar';
-import Topbar from '../components/Topbar';
+import { useState, useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import AppLayout from '../components/AppLayout';
 import icons from '../components/icons';
 import { useSubjects } from '../hooks/useSubjects';
 import { useSubjectFolders, useCreateFolder, useDeleteFolder } from '../hooks/useFolders';
@@ -27,30 +26,19 @@ export default function NotesPage() {
   const initialSubjectId = searchParams.get('subjectId');
   const initialFolderId = searchParams.get('folderId');
 
-  // Subjects
-  const { data: subjects = [], isLoading: loadingSubjects } = useSubjects();
-  const [selectedSubjectId, setSelectedSubjectId] = useState(
+  const { data: subjects = [] } = useSubjects();
+  const [pickedSubjectId, setSelectedSubjectId] = useState(
     initialSubjectId ? parseInt(initialSubjectId, 10) : null
   );
 
-  // Set default subject if none selected
-  useEffect(() => {
-    if (!selectedSubjectId && subjects.length > 0) {
-      const defaultId = initialSubjectId ? parseInt(initialSubjectId, 10) : subjects[0].id;
-      setSelectedSubjectId(defaultId);
-    }
-  }, [subjects, selectedSubjectId, initialSubjectId]);
-
-  // Active Subject
+  const selectedSubjectId = pickedSubjectId ?? subjects[0]?.id ?? null;
   const currentSubject = subjects.find((s) => s.id === selectedSubjectId) || subjects[0];
 
-  // Topic Folders
   const { data: folders = [], isLoading: loadingFolders } = useSubjectFolders(selectedSubjectId);
   const [selectedFolderId, setSelectedFolderId] = useState(
     initialFolderId ? parseInt(initialFolderId, 10) : null
   );
 
-  // Reset or sync folder filter when subject changes
   const handleSelectSubject = (id) => {
     setSelectedSubjectId(id);
     setSelectedFolderId(null);
@@ -66,24 +54,22 @@ export default function NotesPage() {
     }
   };
 
-  // Notes
   const { data: notes = [], isLoading: loadingNotes } = useNotes(selectedSubjectId, selectedFolderId);
   const createFolderMutation = useCreateFolder();
   const deleteFolderMutation = useDeleteFolder();
   const uploadNoteMutation = useUploadNote();
   const deleteNoteMutation = useDeleteNote();
 
-  // Modals state
   const [showFolderModal, setShowFolderModal] = useState(false);
   const [showUploadModal, setShowUploadModal] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
+  const [uploadError, setUploadError] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
 
-  // Form states
   const [newFolder, setNewFolder] = useState({
     name: '',
     description: '',
-    color: '#3b82f6',
+    color: '#2563eb',
   });
 
   const [uploadForm, setUploadForm] = useState({
@@ -93,17 +79,20 @@ export default function NotesPage() {
     content: '',
   });
 
-  const folderColors = [
-    '#3b82f6',
-    '#22c55e',
-    '#f59e0b',
-    '#ec4899',
-    '#8b5cf6',
-    '#06b6d4',
-    '#ef4444',
-  ];
+  const folderColors = ['#2563eb', '#15803d', '#b45309', '#be185d', '#4338ca', '#0369a1', '#b91c1c'];
 
-  // Create folder handler
+  useEffect(() => {
+    if (!showFolderModal && !showUploadModal) return;
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        setShowFolderModal(false);
+        setShowUploadModal(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [showFolderModal, showUploadModal]);
+
   const handleCreateFolder = (e) => {
     e.preventDefault();
     if (!newFolder.name.trim() || !selectedSubjectId) return;
@@ -116,14 +105,13 @@ export default function NotesPage() {
       {
         onSuccess: (created) => {
           setShowFolderModal(false);
-          setNewFolder({ name: '', description: '', color: '#3b82f6' });
+          setNewFolder({ name: '', description: '', color: '#2563eb' });
           if (created?.id) setSelectedFolderId(created.id);
         },
       }
     );
   };
 
-  // Delete folder handler
   const handleDeleteFolder = (folderId, e) => {
     e.stopPropagation();
     if (!window.confirm('Are you sure you want to delete this folder and its notes?')) return;
@@ -137,18 +125,27 @@ export default function NotesPage() {
     );
   };
 
-  // Upload note handler
+  const openUploadModal = () => {
+    setUploadError('');
+    setUploadForm((prev) => ({
+      ...prev,
+      folderId: selectedFolderId ? String(selectedFolderId) : '',
+    }));
+    setShowUploadModal(true);
+  };
+
   const handleUploadSubmit = (e) => {
     e.preventDefault();
     if (isUploading || uploadNoteMutation.isPending) return;
+    setUploadError('');
 
     if (!uploadForm.file && !uploadForm.title.trim() && !uploadForm.content.trim()) {
-      alert('Please choose a file or enter a note title.');
+      setUploadError('Please choose a file or enter a note title.');
       return;
     }
 
     if (!selectedSubjectId) {
-      alert('Please select or create a subject first before uploading.');
+      setUploadError('Please select or create a subject before uploading.');
       return;
     }
 
@@ -169,19 +166,17 @@ export default function NotesPage() {
         },
         onError: (err) => {
           setIsUploading(false);
-          alert(err?.response?.data?.message || err?.message || 'Failed to upload note');
+          setUploadError(err?.response?.data?.message || err?.message || 'Failed to upload note');
         },
       }
     );
   };
 
-  // Delete note handler
   const handleDeleteNote = (noteId) => {
     if (!window.confirm('Delete this note and its file?')) return;
     deleteNoteMutation.mutate({ noteId, subjectId: selectedSubjectId });
   };
 
-  // Filter notes by search query
   const filteredNotes = notes.filter((n) => {
     if (!searchQuery.trim()) return true;
     const q = searchQuery.toLowerCase();
@@ -192,34 +187,32 @@ export default function NotesPage() {
     );
   });
 
-  // Helper to format file size
   const formatFileSize = (bytes) => {
     if (!bytes) return '';
-    if (bytes < 1024) return bytes + ' B';
-    if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
-    return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+    if (bytes < 1024) return `${bytes} B`;
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
   };
 
-  // Helper for file type badge
   const getFileTypeBadge = (fileType, fileName) => {
     const ext = fileName?.split('.').pop()?.toUpperCase() || 'FILE';
-    let bg = '#64748b';
-    if (fileType?.includes('pdf') || ext === 'PDF') bg = '#ef4444';
-    else if (fileType?.includes('image') || ['PNG', 'JPG', 'JPEG', 'WEBP'].includes(ext)) bg = '#10b981';
-    else if (ext === 'DOC' || ext === 'DOCX') bg = '#2563eb';
-    else if (ext === 'PPT' || ext === 'PPTX') bg = '#ea580c';
-    else if (ext === 'TXT' || ext === 'MD') bg = '#6366f1';
+    let bg = '#475569';
+    if (fileType?.includes('pdf') || ext === 'PDF') bg = '#b91c1c';
+    else if (fileType?.includes('image') || ['PNG', 'JPG', 'JPEG', 'WEBP'].includes(ext)) bg = '#15803d';
+    else if (ext === 'DOC' || ext === 'DOCX') bg = '#1d4ed8';
+    else if (ext === 'PPT' || ext === 'PPTX') bg = '#c2410c';
+    else if (ext === 'TXT' || ext === 'MD') bg = '#4338ca';
 
     return (
       <span
         style={{
           background: bg,
-          color: 'white',
+          color: '#ffffff',
           fontSize: '10px',
           fontWeight: 700,
           padding: '2px 6px',
           borderRadius: '4px',
-          letterSpacing: '0.5px',
+          letterSpacing: '0.04em',
         }}
       >
         {ext}
@@ -228,626 +221,446 @@ export default function NotesPage() {
   };
 
   return (
-    <div className="app-layout">
-      <Sidebar />
-      <div className="main-content">
-        <Topbar
-          title="Notes & Topic Folders"
-          onAddClick={() => {
-            setUploadForm((prev) => ({
-              ...prev,
-              folderId: selectedFolderId ? String(selectedFolderId) : '',
-            }));
-            setShowUploadModal(true);
+    <>
+      <AppLayout title="Notes & Topic Folders" onAddClick={openUploadModal}>
+        {/* Header Controls */}
+        <div
+          className="card mb-24"
+          style={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '16px',
+            padding: '16px 20px',
           }}
-        />
-
-        <div className="page-content">
-          {/* Header Controls */}
-          <div
-            className="card mb-24"
-            style={{
-              display: 'flex',
-              flexWrap: 'wrap',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: '16px',
-              padding: '16px 20px',
-            }}
-          >
-            {/* Subject Selector */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-              <span style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-secondary)' }}>
-                Select Subject:
-              </span>
-              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-                {subjects.map((sub) => (
-                  <button
-                    key={sub.id}
-                    onClick={() => handleSelectSubject(sub.id)}
-                    className="btn"
+        >
+          {/* Subject Selector */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+            <span className="text-sm font-semibold text-secondary">Subject:</span>
+            <div className="filter-row">
+              {subjects.map((sub) => (
+                <button
+                  key={sub.id}
+                  type="button"
+                  onClick={() => handleSelectSubject(sub.id)}
+                  className={`filter-chip ${selectedSubjectId === sub.id ? 'active' : ''}`}
+                >
+                  <span
                     style={{
-                      padding: '8px 14px',
-                      fontSize: '13px',
-                      borderRadius: 'var(--radius-sm)',
-                      background:
-                        selectedSubjectId === sub.id ? 'var(--accent-primary)' : 'var(--bg-secondary)',
-                      color: selectedSubjectId === sub.id ? '#ffffff' : 'var(--text-primary)',
-                      border: `1px solid ${selectedSubjectId === sub.id ? 'var(--accent-primary)' : 'var(--border-color)'}`,
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '6px',
-                      cursor: 'pointer',
-                      fontWeight: selectedSubjectId === sub.id ? 600 : 500,
-                      boxShadow: selectedSubjectId === sub.id ? '0 2px 8px rgba(59,130,246,0.3)' : 'none',
-                    }}
-                  >
-                    <span>{sub.icon || '📚'}</span>
-                    <span>{sub.name}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Action Buttons */}
-            <div style={{ display: 'flex', gap: '10px' }}>
-              <button
-                className="btn btn-secondary"
-                onClick={() => setShowFolderModal(true)}
-                disabled={!selectedSubjectId}
-                style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '13px' }}
-              >
-                <FolderPlus size={16} />
-                <span>New Topic Folder</span>
-              </button>
-              <button
-                className="btn btn-primary"
-                onClick={() => {
-                  setUploadForm((prev) => ({
-                    ...prev,
-                    folderId: selectedFolderId ? String(selectedFolderId) : '',
-                  }));
-                  setShowUploadModal(true);
-                }}
-                disabled={!selectedSubjectId}
-                style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '13px' }}
-              >
-                <Upload size={16} />
-                <span>Upload</span>
-              </button>
-            </div>
-          </div>
-
-          {/* Topic Folders Section */}
-          <div style={{ marginBottom: '28px' }}>
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                marginBottom: '14px',
-              }}
-            >
-              <h3 style={{ fontSize: '16px', fontWeight: 700, color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <Folder size={18} color="var(--accent-primary)" />
-                <span>Topic Folders in {currentSubject?.name || 'Subject'}</span>
-                <span
-                  style={{
-                    fontSize: '12px',
-                    color: 'var(--text-muted)',
-                    fontWeight: 500,
-                    background: 'var(--bg-secondary)',
-                    padding: '2px 8px',
-                    borderRadius: '12px',
-                  }}
-                >
-                  {folders.length} {folders.length === 1 ? 'folder' : 'folders'}
-                </span>
-              </h3>
-            </div>
-
-            {loadingFolders ? (
-              <div style={{ padding: '24px', textAlign: 'center', color: 'var(--text-muted)' }}>
-                Loading folders...
-              </div>
-            ) : (
-              <div
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
-                  gap: '14px',
-                }}
-              >
-                {/* "All Notes" Card */}
-                <div
-                  onClick={() => handleSelectFolder(null)}
-                  className="card"
-                  style={{
-                    padding: '14px 16px',
-                    cursor: 'pointer',
-                    borderRadius: 'var(--radius-md)',
-                    border: `2px solid ${selectedFolderId === null ? 'var(--accent-primary)' : 'transparent'}`,
-                    background: selectedFolderId === null ? 'rgba(59,130,246,0.08)' : 'var(--bg-card)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '12px',
-                    transition: 'all 0.2s ease',
-                  }}
-                >
-                  <div
-                    style={{
-                      width: '40px',
-                      height: '40px',
-                      borderRadius: 'var(--radius-sm)',
-                      background: 'rgba(59,130,246,0.15)',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                    }}
-                  >
-                    <Book size={20} />
-                  </div>
-                  <div>
-                    <div style={{ fontWeight: 600, fontSize: '14px' }}>All Topics</div>
-                    <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
-                      All subject notes
-                    </div>
-                  </div>
-                </div>
-
-                {/* Subject Topic Folders */}
-                {folders.map((folder) => {
-                  const isSelected = selectedFolderId === folder.id;
-                  return (
-                    <div
-                      key={folder.id}
-                      onClick={() => handleSelectFolder(folder.id)}
-                      className="card"
-                      style={{
-                        padding: '14px 16px',
-                        cursor: 'pointer',
-                        borderRadius: 'var(--radius-md)',
-                        border: `2px solid ${isSelected ? folder.color || 'var(--accent-primary)' : 'transparent'}`,
-                        background: isSelected ? 'rgba(59,130,246,0.08)' : 'var(--bg-card)',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        gap: '10px',
-                        transition: 'all 0.2s ease',
-                      }}
-                    >
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '12px', overflow: 'hidden' }}>
-                        <div
-                          style={{
-                            width: '40px',
-                            height: '40px',
-                            minWidth: '40px',
-                            borderRadius: 'var(--radius-sm)',
-                            background: `${folder.color || '#3b82f6'}20`,
-                            color: folder.color || '#3b82f6',
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                          }}
-                        >
-                          <Folder size={20} color={folder.color || '#3b82f6'} />
-                        </div>
-                        <div style={{ overflow: 'hidden' }}>
-                          <div
-                            style={{
-                              fontWeight: 600,
-                              fontSize: '14px',
-                              whiteSpace: 'nowrap',
-                              overflow: 'hidden',
-                              textOverflow: 'ellipsis',
-                            }}
-                          >
-                            {folder.name}
-                          </div>
-                          <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
-                            {folder.notesCount || 0} {folder.notesCount === 1 ? 'note' : 'notes'}
-                          </div>
-                        </div>
-                      </div>
-
-                      <button
-                        className="icon-btn"
-                        onClick={(e) => handleDeleteFolder(folder.id, e)}
-                        title="Delete folder and its notes"
-                        style={{
-                          width: '26px',
-                          height: '26px',
-                          border: 'none',
-                          background: 'transparent',
-                          color: 'var(--text-muted)',
-                        }}
-                      >
-                        <Trash size={13} />
-                      </button>
-                    </div>
-                  );
-                })}
-
-                {/* "+ Add Folder" Placeholder Card */}
-                <div
-                  onClick={() => setShowFolderModal(true)}
-                  className="card"
-                  style={{
-                    padding: '14px 16px',
-                    cursor: 'pointer',
-                    borderRadius: 'var(--radius-md)',
-                    border: '2px dashed var(--border-color)',
-                    background: 'transparent',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: '8px',
-                    color: 'var(--text-secondary)',
-                    fontWeight: 500,
-                    fontSize: '13px',
-                  }}
-                >
-                  <Plus size={16} />
-                  <span>Create Topic Folder</span>
-                </div>
-              </div>
-            )}
-          </div>
-
-          {/* Notes List Section */}
-          <div>
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                marginBottom: '16px',
-                flexWrap: 'wrap',
-                gap: '12px',
-              }}
-            >
-              <div>
-                <h3 style={{ fontSize: '16px', fontWeight: 700, color: 'var(--text-primary)' }}>
-                  {selectedFolderId
-                    ? `Notes in "${folders.find((f) => f.id === selectedFolderId)?.name || 'Folder'}"`
-                    : `All Notes for ${currentSubject?.name || 'Subject'}`}
-                </h3>
-                <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '2px' }}>
-                  Files uploaded and organized for this subject.
-                </div>
-              </div>
-
-              {/* Search Bar */}
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <div
-                  style={{
-                    position: 'relative',
-                    width: '220px',
-                  }}
-                >
-                  <input
-                    type="text"
-                    className="form-input"
-                    placeholder="Search notes..."
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    style={{
-                      paddingLeft: '32px',
-                      fontSize: '12px',
-                      paddingTop: '6px',
-                      paddingBottom: '6px',
+                      width: '8px',
+                      height: '8px',
+                      borderRadius: '50%',
+                      background: sub.color || 'var(--accent-primary)',
                     }}
                   />
-                  <div
-                    style={{
-                      position: 'absolute',
-                      left: '10px',
-                      top: '50%',
-                      transform: 'translateY(-50%)',
-                      color: 'var(--text-muted)',
-                      display: 'flex',
-                    }}
-                  >
-                    <Search size={14} />
-                  </div>
-                </div>
-              </div>
+                  <span>{sub.name}</span>
+                </button>
+              ))}
             </div>
+          </div>
 
-            {loadingNotes ? (
-              <div style={{ padding: '40px', textAlign: 'center', color: 'var(--text-muted)' }}>
-                Loading notes...
-              </div>
-            ) : filteredNotes.length === 0 ? (
-              <div
+          {/* Action Buttons */}
+          <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => setShowFolderModal(true)}
+              disabled={!selectedSubjectId}
+            >
+              <FolderPlus size={15} />
+              <span>New Topic Folder</span>
+            </button>
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              onClick={openUploadModal}
+              disabled={!selectedSubjectId}
+            >
+              <Upload size={15} />
+              <span>Upload</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Topic Folders Section */}
+        <div style={{ marginBottom: '28px' }}>
+          <div className="section-header" style={{ marginBottom: '14px' }}>
+            <h2 style={{ fontSize: '16px', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <Folder size={18} color="var(--accent-primary)" />
+              <span>Topic Folders in {currentSubject?.name || 'Subject'}</span>
+              <span className="badge badge-gray">
+                {folders.length} {folders.length === 1 ? 'folder' : 'folders'}
+              </span>
+            </h2>
+          </div>
+
+          {loadingFolders ? (
+            <div style={{ padding: '24px', textAlign: 'center', color: 'var(--text-muted)' }}>
+              Loading folders...
+            </div>
+          ) : (
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fill, minmax(215px, 1fr))',
+                gap: '14px',
+              }}
+            >
+              {/* All Topics button */}
+              <button
+                type="button"
+                onClick={() => handleSelectFolder(null)}
                 className="card"
                 style={{
-                  padding: '48px 24px',
-                  textAlign: 'center',
-                  borderRadius: 'var(--radius-lg)',
+                  padding: '14px 16px',
+                  cursor: 'pointer',
+                  textAlign: 'left',
+                  fontFamily: 'inherit',
+                  borderColor: selectedFolderId === null ? 'var(--accent-primary)' : 'var(--border-color)',
+                  background: selectedFolderId === null ? 'var(--accent-soft)' : 'var(--bg-surface)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '12px',
                 }}
               >
                 <div
                   style={{
-                    width: '54px',
-                    height: '54px',
-                    borderRadius: '50%',
-                    background: 'rgba(59,130,246,0.1)',
+                    width: '38px',
+                    height: '38px',
+                    borderRadius: 'var(--radius-sm)',
+                    background: 'var(--accent-soft)',
                     color: 'var(--accent-primary)',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
-                    margin: '0 auto 16px',
+                    flexShrink: 0,
                   }}
                 >
-                  <FileText size={28} />
+                  <Book size={18} />
                 </div>
-                <div style={{ fontSize: '16px', fontWeight: 600, marginBottom: '6px' }}>
-                  No Notes in this topic yet
+                <div>
+                  <div style={{ fontWeight: 600, fontSize: '14px', color: 'var(--text-primary)' }}>All Topics</div>
+                  <div className="text-xs text-muted">All subject notes</div>
                 </div>
-                <div
-                  style={{
-                    fontSize: '13px',
-                    color: 'var(--text-muted)',
-                    maxWidth: '400px',
-                    margin: '0 auto 20px',
-                  }}
-                >
-                  Upload lecture slides, topic PDFs, textbook notes, or images for this subject.
-                </div>
-                <button
-                  className="btn btn-primary"
-                  onClick={() => {
-                    setUploadForm((prev) => ({
-                      ...prev,
-                      folderId: selectedFolderId ? String(selectedFolderId) : '',
-                    }));
-                    setShowUploadModal(true);
-                  }}
-                  style={{ margin: '0 auto' }}
-                >
-                  <Upload size={16} />
-                  <span>Upload First Note</span>
-                </button>
-              </div>
-            ) : (
-              <div
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))',
-                  gap: '16px',
-                }}
-              >
-                {filteredNotes.map((note) => {
-                  const viewUrl = note.downloadUrl || note.fileUrl;
-                  const folderObj = folders.find((f) => f.id === note.folderId);
+              </button>
 
-                  return (
-                    <div
-                      key={note.id}
-                      className="card"
+              {/* Subject Topic Folders */}
+              {folders.map((folder) => {
+                const isSelected = selectedFolderId === folder.id;
+                const folderColor = folder.color || '#2563eb';
+                return (
+                  <div
+                    key={folder.id}
+                    className="card"
+                    style={{
+                      padding: '10px 12px',
+                      borderColor: isSelected ? folderColor : 'var(--border-color)',
+                      background: isSelected ? `${folderColor}10` : 'var(--bg-surface)',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: '8px',
+                    }}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => handleSelectFolder(folder.id)}
                       style={{
-                        padding: '18px',
-                        borderRadius: 'var(--radius-md)',
                         display: 'flex',
-                        flexDirection: 'column',
-                        justifyContent: 'space-between',
+                        alignItems: 'center',
                         gap: '12px',
-                        transition: 'transform 0.2s ease, box-shadow 0.2s ease',
+                        overflow: 'hidden',
+                        flex: 1,
+                        background: 'none',
+                        border: 'none',
+                        padding: '4px',
+                        cursor: 'pointer',
+                        textAlign: 'left',
+                        fontFamily: 'inherit',
+                        color: 'inherit',
                       }}
                     >
-                      <div>
-                        {/* Top row with badges and folder name */}
-                        <div
-                          style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'space-between',
-                            marginBottom: '10px',
-                          }}
-                        >
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                            {getFileTypeBadge(note.fileType, note.fileName)}
-                            {folderObj && (
-                              <span
-                                style={{
-                                  fontSize: '11px',
-                                  fontWeight: 500,
-                                  color: folderObj.color || 'var(--accent-primary)',
-                                  background: `${folderObj.color || '#3b82f6'}15`,
-                                  padding: '2px 6px',
-                                  borderRadius: '4px',
-                                }}
-                              >
-                                {folderObj.name}
-                              </span>
-                            )}
-                          </div>
-
-                          <span
-                            style={{
-                              fontSize: '10px',
-                              fontWeight: 600,
-                              color: '#10b981',
-                              background: 'rgba(16,185,129,0.12)',
-                              padding: '2px 6px',
-                              borderRadius: '4px',
-                            }}
-                          >
-                            Uploaded
-                          </span>
-                        </div>
-
-                        {/* Title */}
-                        <div
-                          style={{
-                            fontWeight: 700,
-                            fontSize: '15px',
-                            color: 'var(--text-primary)',
-                            marginBottom: '4px',
-                            lineHeight: 1.3,
-                          }}
-                        >
-                          {note.title}
-                        </div>
-
-                        {/* File Name & Size */}
-                        {note.fileName && (
-                          <div
-                            style={{
-                              fontSize: '12px',
-                              color: 'var(--text-secondary)',
-                              display: 'flex',
-                              alignItems: 'center',
-                              gap: '6px',
-                              marginBottom: '8px',
-                            }}
-                          >
-                            <Paperclip size={12} />
-                            <span
-                              style={{
-                                overflow: 'hidden',
-                                textOverflow: 'ellipsis',
-                                whiteSpace: 'nowrap',
-                                maxWidth: '180px',
-                              }}
-                            >
-                              {note.fileName}
-                            </span>
-                            {note.fileSize && (
-                              <span style={{ color: 'var(--text-muted)' }}>
-                                ({formatFileSize(note.fileSize)})
-                              </span>
-                            )}
-                          </div>
-                        )}
-
-                        {/* Text note content preview if available */}
-                        {note.content && (
-                          <div
-                            style={{
-                              fontSize: '12px',
-                              color: 'var(--text-secondary)',
-                              background: 'var(--bg-secondary)',
-                              padding: '8px 10px',
-                              borderRadius: 'var(--radius-sm)',
-                              marginTop: '6px',
-                              maxHeight: '60px',
-                              overflow: 'hidden',
-                              textOverflow: 'ellipsis',
-                            }}
-                          >
-                            {note.content}
-                          </div>
-                        )}
+                      <div
+                        style={{
+                          width: '38px',
+                          height: '38px',
+                          minWidth: '38px',
+                          borderRadius: 'var(--radius-sm)',
+                          background: `${folderColor}18`,
+                          color: folderColor,
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                        }}
+                      >
+                        <Folder size={18} color={folderColor} />
                       </div>
+                      <div style={{ overflow: 'hidden' }}>
+                        <div
+                          style={{
+                            fontWeight: 600,
+                            fontSize: '14px',
+                            whiteSpace: 'nowrap',
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                          }}
+                        >
+                          {folder.name}
+                        </div>
+                        <div className="text-xs text-muted" style={{ fontVariantNumeric: 'tabular-nums' }}>
+                          {folder.notesCount || 0} {folder.notesCount === 1 ? 'note' : 'notes'}
+                        </div>
+                      </div>
+                    </button>
 
-                      {/* Footer Actions */}
+                    <button
+                      type="button"
+                      className="icon-btn icon-btn-subtle icon-btn-danger"
+                      onClick={(e) => handleDeleteFolder(folder.id, e)}
+                      aria-label={`Delete folder "${folder.name}"`}
+                      title="Delete folder and its notes"
+                    >
+                      <Trash size={13} />
+                    </button>
+                  </div>
+                );
+              })}
+
+              {/* Add Folder Button */}
+              <button
+                type="button"
+                onClick={() => setShowFolderModal(true)}
+                className="subject-add-card"
+                style={{ minHeight: '68px', flexDirection: 'row' }}
+              >
+                <Plus size={16} />
+                <span>Create Topic Folder</span>
+              </button>
+            </div>
+          )}
+        </div>
+
+        {/* Notes List Section */}
+        <div>
+          <div className="section-header" style={{ flexWrap: 'wrap' }}>
+            <div>
+              <h2 className="section-title">
+                {selectedFolderId
+                  ? `Notes in "${folders.find((f) => f.id === selectedFolderId)?.name || 'Folder'}"`
+                  : `All Notes for ${currentSubject?.name || 'Subject'}`}
+              </h2>
+              <p className="text-xs text-muted" style={{ marginTop: '2px' }}>
+                Files uploaded and organized for this subject.
+              </p>
+            </div>
+
+            <div className="search-bar" style={{ width: '230px' }}>
+              <Search />
+              <input
+                type="search"
+                aria-label="Filter notes"
+                placeholder="Search notes..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+              />
+            </div>
+          </div>
+
+          {loadingNotes ? (
+            <div style={{ padding: '40px', textAlign: 'center', color: 'var(--text-muted)' }}>
+              Loading notes...
+            </div>
+          ) : filteredNotes.length === 0 ? (
+            <div className="card empty-state">
+              <div className="empty-icon">
+                <FileText size={24} />
+              </div>
+              <div className="empty-title">No notes in this topic yet</div>
+              <div className="empty-text">
+                Upload lecture slides, topic PDFs, textbook notes, or images for this subject.
+              </div>
+              <button type="button" className="btn btn-primary" onClick={openUploadModal}>
+                <Upload size={16} />
+                <span>Upload First Note</span>
+              </button>
+            </div>
+          ) : (
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))',
+                gap: '16px',
+              }}
+            >
+              {filteredNotes.map((note) => {
+                const viewUrl = note.downloadUrl || note.fileUrl;
+                const folderObj = folders.find((f) => f.id === note.folderId);
+
+                return (
+                  <div
+                    key={note.id}
+                    className="card"
+                    style={{
+                      padding: '18px',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      justifyContent: 'space-between',
+                      gap: '12px',
+                    }}
+                  >
+                    <div>
                       <div
                         style={{
                           display: 'flex',
                           alignItems: 'center',
                           justifyContent: 'space-between',
-                          paddingTop: '10px',
-                          borderTop: '1px solid var(--border-color)',
+                          marginBottom: '10px',
+                          gap: '8px',
                         }}
                       >
-                        <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
-                          {new Date(note.createdAt).toLocaleDateString()}
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                          {getFileTypeBadge(note.fileType, note.fileName)}
+                          {folderObj && (
+                            <span className="badge badge-gray">{folderObj.name}</span>
+                          )}
                         </div>
+                        <span className="badge badge-green">Uploaded</span>
+                      </div>
 
-                        <div style={{ display: 'flex', gap: '6px' }}>
-                          {viewUrl && (
-                            <a
-                              href={viewUrl}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="btn btn-secondary"
-                              style={{
-                                padding: '4px 8px',
-                                fontSize: '11px',
-                                textDecoration: 'none',
-                                display: 'flex',
-                                alignItems: 'center',
-                                gap: '4px',
-                              }}
-                            >
-                              <ExternalLink size={12} />
-                              <span>View</span>
-                            </a>
-                          )}
+                      <div
+                        style={{
+                          fontWeight: 700,
+                          fontSize: '15px',
+                          color: 'var(--text-primary)',
+                          marginBottom: '4px',
+                          lineHeight: 1.35,
+                        }}
+                      >
+                        {note.title}
+                      </div>
 
-                          {viewUrl && (
-                            <a
-                              href={viewUrl}
-                              download={note.fileName || 'note'}
-                              className="btn btn-secondary"
-                              style={{
-                                padding: '4px 8px',
-                                fontSize: '11px',
-                                textDecoration: 'none',
-                                display: 'flex',
-                                alignItems: 'center',
-                                gap: '4px',
-                              }}
-                            >
-                              <Download size={12} />
-                              <span>Download</span>
-                            </a>
-                          )}
-
-                          <button
-                            onClick={() => handleDeleteNote(note.id)}
-                            className="icon-btn"
-                            title="Delete note"
+                      {note.fileName && (
+                        <div
+                          className="text-xs text-secondary"
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '6px',
+                            marginBottom: '8px',
+                          }}
+                        >
+                          <Paperclip size={12} />
+                          <span
                             style={{
-                              width: '28px',
-                              height: '28px',
-                              border: 'none',
-                              color: 'var(--accent-red)',
+                              overflow: 'hidden',
+                              textOverflow: 'ellipsis',
+                              whiteSpace: 'nowrap',
+                              maxWidth: '180px',
                             }}
                           >
-                            <Trash size={13} />
-                          </button>
+                            {note.fileName}
+                          </span>
+                          {note.fileSize && (
+                            <span className="text-muted">({formatFileSize(note.fileSize)})</span>
+                          )}
                         </div>
+                      )}
+
+                      {note.content && (
+                        <div
+                          className="text-xs text-secondary"
+                          style={{
+                            background: 'var(--bg-primary)',
+                            padding: '8px 10px',
+                            borderRadius: 'var(--radius-sm)',
+                            marginTop: '6px',
+                            maxHeight: '60px',
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                          }}
+                        >
+                          {note.content}
+                        </div>
+                      )}
+                    </div>
+
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        paddingTop: '10px',
+                        borderTop: '1px solid var(--border-light)',
+                      }}
+                    >
+                      <div className="text-xs text-muted" style={{ fontVariantNumeric: 'tabular-nums' }}>
+                        {new Date(note.createdAt).toLocaleDateString()}
+                      </div>
+
+                      <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
+                        {viewUrl && (
+                          <a
+                            href={viewUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="btn btn-secondary"
+                            style={{ padding: '5px 9px', fontSize: '12px' }}
+                          >
+                            <ExternalLink size={12} />
+                            <span>View</span>
+                          </a>
+                        )}
+
+                        {viewUrl && (
+                          <a
+                            href={viewUrl}
+                            download={note.fileName || 'note'}
+                            className="btn btn-secondary"
+                            style={{ padding: '5px 9px', fontSize: '12px' }}
+                          >
+                            <Download size={12} />
+                            <span>Download</span>
+                          </a>
+                        )}
+
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteNote(note.id)}
+                          className="icon-btn icon-btn-subtle icon-btn-danger"
+                          aria-label={`Delete note "${note.title}"`}
+                          title="Delete note"
+                        >
+                          <Trash size={13} />
+                        </button>
                       </div>
                     </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
-      </div>
+      </AppLayout>
 
       {/* Modal: Create Topic Folder */}
       {showFolderModal && (
         <div
-          style={{
-            position: 'fixed',
-            inset: 0,
-            background: 'rgba(0,0,0,0.6)',
-            backdropFilter: 'blur(4px)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            zIndex: 1000,
+          className="modal-backdrop"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShowFolderModal(false);
           }}
         >
-          <div className="card" style={{ width: '440px', padding: '24px' }}>
-            <div
-              style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                marginBottom: '20px',
-              }}
-            >
-              <h3 style={{ fontSize: '17px', fontWeight: 700 }}>New Topic Folder</h3>
+          <div className="card modal-card" role="dialog" aria-modal="true" aria-labelledby="folder-modal-title">
+            <div className="section-header" style={{ marginBottom: '20px' }}>
+              <h3 id="folder-modal-title" style={{ fontSize: '17px', fontWeight: 700 }}>
+                New Topic Folder
+              </h3>
               <button
-                className="icon-btn"
+                type="button"
+                className="icon-btn icon-btn-subtle"
                 onClick={() => setShowFolderModal(false)}
-                style={{ border: 'none' }}
+                aria-label="Close dialog"
               >
                 <X size={16} />
               </button>
@@ -855,8 +668,11 @@ export default function NotesPage() {
 
             <form onSubmit={handleCreateFolder} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
               <div className="form-group">
-                <label className="form-label">Folder / Topic Name</label>
+                <label className="form-label" htmlFor="folder-name-input">
+                  Folder / Topic Name
+                </label>
                 <input
+                  id="folder-name-input"
                   className="form-input"
                   placeholder="e.g. Unit 1: Computer Architecture"
                   value={newFolder.name}
@@ -866,8 +682,11 @@ export default function NotesPage() {
               </div>
 
               <div className="form-group">
-                <label className="form-label">Description (Optional)</label>
+                <label className="form-label" htmlFor="folder-desc-input">
+                  Description (Optional)
+                </label>
                 <input
+                  id="folder-desc-input"
                   className="form-input"
                   placeholder="Key concepts, syllabus topics..."
                   value={newFolder.description}
@@ -876,39 +695,35 @@ export default function NotesPage() {
               </div>
 
               <div className="form-group">
-                <label className="form-label">Folder Color</label>
+                <span className="form-label">Folder Color</span>
                 <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
                   {folderColors.map((c) => (
-                    <div
+                    <button
                       key={c}
+                      type="button"
+                      className={`swatch-btn ${newFolder.color === c ? 'selected' : ''}`}
                       onClick={() => setNewFolder((prev) => ({ ...prev, color: c }))}
-                      style={{
-                        width: '26px',
-                        height: '26px',
-                        borderRadius: '50%',
-                        background: c,
-                        cursor: 'pointer',
-                        border: `3px solid ${newFolder.color === c ? 'white' : 'transparent'}`,
-                        outline: `2px solid ${newFolder.color === c ? c : 'transparent'}`,
-                      }}
+                      style={{ background: c }}
+                      aria-label={`Select folder color ${c}`}
+                      aria-pressed={newFolder.color === c}
                     />
                   ))}
                 </div>
               </div>
 
-              <div style={{ display: 'flex', gap: '10px', marginTop: '10px' }}>
+              <div style={{ display: 'flex', gap: '10px', marginTop: '6px' }}>
                 <button
                   type="button"
                   className="btn btn-secondary"
                   onClick={() => setShowFolderModal(false)}
-                  style={{ flex: 1, justifyContent: 'center' }}
+                  style={{ flex: 1 }}
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   className="btn btn-primary"
-                  style={{ flex: 1, justifyContent: 'center' }}
+                  style={{ flex: 1 }}
                   disabled={createFolderMutation.isPending}
                 >
                   {createFolderMutation.isPending ? 'Creating...' : 'Create Folder'}
@@ -919,57 +734,50 @@ export default function NotesPage() {
         </div>
       )}
 
-      {/* Modal: Upload Note to AWS S3 */}
+      {/* Modal: Upload Note */}
       {showUploadModal && (
         <div
-          style={{
-            position: 'fixed',
-            inset: 0,
-            background: 'rgba(0,0,0,0.6)',
-            backdropFilter: 'blur(4px)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            zIndex: 1000,
+          className="modal-backdrop"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShowUploadModal(false);
           }}
         >
-          <div className="card" style={{ width: '480px', padding: '24px' }}>
-            <div
-              style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                marginBottom: '20px',
-              }}
-            >
+          <div className="card modal-card" role="dialog" aria-modal="true" aria-labelledby="upload-modal-title">
+            <div className="section-header" style={{ marginBottom: '20px' }}>
               <div>
-                <h3 style={{ fontSize: '17px', fontWeight: 700 }}>Upload Note</h3>
-                <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
-                  Stored in {currentSubject?.name}
-                </div>
+                <h3 id="upload-modal-title" style={{ fontSize: '17px', fontWeight: 700 }}>
+                  Upload Note
+                </h3>
+                <div className="text-xs text-muted">Stored in {currentSubject?.name}</div>
               </div>
               <button
-                className="icon-btn"
+                type="button"
+                className="icon-btn icon-btn-subtle"
                 onClick={() => setShowUploadModal(false)}
-                style={{ border: 'none' }}
+                aria-label="Close dialog"
               >
                 <X size={16} />
               </button>
             </div>
 
+            {uploadError && (
+              <div className="alert-banner error mb-16" role="alert">
+                <span>{uploadError}</span>
+              </div>
+            )}
+
             <form onSubmit={handleUploadSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-              {/* File Dropzone */}
               <div className="form-group">
-                <label className="form-label">Select File (PDF, Image, Doc, etc.)</label>
+                <span className="form-label">Select File (PDF, Image, Doc, etc.)</span>
                 <label
                   style={{
-                    border: '2px dashed var(--accent-primary)',
+                    border: '1.5px dashed var(--accent-primary)',
                     borderRadius: 'var(--radius-md)',
-                    padding: '24px 16px',
+                    padding: '22px 16px',
                     textAlign: 'center',
                     cursor: 'pointer',
                     display: 'block',
-                    background: 'rgba(59,130,246,0.05)',
+                    background: 'var(--accent-soft)',
                   }}
                 >
                   <input
@@ -988,10 +796,10 @@ export default function NotesPage() {
                   />
                   <div
                     style={{
-                      width: '40px',
-                      height: '40px',
+                      width: '38px',
+                      height: '38px',
                       borderRadius: '50%',
-                      background: 'rgba(59,130,246,0.15)',
+                      background: 'var(--bg-surface)',
                       color: 'var(--accent-primary)',
                       display: 'flex',
                       alignItems: 'center',
@@ -1006,14 +814,14 @@ export default function NotesPage() {
                       <div style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-primary)' }}>
                         {uploadForm.file.name}
                       </div>
-                      <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '2px' }}>
+                      <div className="text-xs text-muted" style={{ marginTop: '2px' }}>
                         {formatFileSize(uploadForm.file.size)} • Click to replace
                       </div>
                     </div>
                   ) : (
                     <div>
                       <div style={{ fontSize: '13px', fontWeight: 600 }}>Click to choose file</div>
-                      <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '2px' }}>
+                      <div className="text-xs text-muted" style={{ marginTop: '2px' }}>
                         PDF, PNG, JPG, DOCX, TXT up to 25MB
                       </div>
                     </div>
@@ -1021,27 +829,31 @@ export default function NotesPage() {
                 </label>
               </div>
 
-              {/* Target Folder */}
               <div className="form-group">
-                <label className="form-label">Topic Folder</label>
+                <label className="form-label" htmlFor="upload-folder-select">
+                  Topic Folder
+                </label>
                 <select
-                  className="form-input"
+                  id="upload-folder-select"
+                  className="form-input form-select"
                   value={uploadForm.folderId}
                   onChange={(e) => setUploadForm((prev) => ({ ...prev, folderId: e.target.value }))}
                 >
                   <option value="">General (No Topic Folder)</option>
                   {folders.map((f) => (
                     <option key={f.id} value={f.id}>
-                      📁 {f.name}
+                      {f.name}
                     </option>
                   ))}
                 </select>
               </div>
 
-              {/* Note Title */}
               <div className="form-group">
-                <label className="form-label">Note Title</label>
+                <label className="form-label" htmlFor="upload-note-title">
+                  Note Title
+                </label>
                 <input
+                  id="upload-note-title"
                   className="form-input"
                   placeholder="e.g. Chapter 1 Summary"
                   value={uploadForm.title}
@@ -1050,10 +862,12 @@ export default function NotesPage() {
                 />
               </div>
 
-              {/* Note Content / Notes */}
               <div className="form-group">
-                <label className="form-label">Additional Content / Text Notes (Optional)</label>
+                <label className="form-label" htmlFor="upload-note-content">
+                  Additional Content / Text Notes (Optional)
+                </label>
                 <textarea
+                  id="upload-note-content"
                   className="form-input"
                   rows={3}
                   placeholder="Key formulas, lecture notes, or summaries..."
@@ -1062,19 +876,19 @@ export default function NotesPage() {
                 />
               </div>
 
-              <div style={{ display: 'flex', gap: '10px', marginTop: '10px' }}>
+              <div style={{ display: 'flex', gap: '10px', marginTop: '6px' }}>
                 <button
                   type="button"
                   className="btn btn-secondary"
                   onClick={() => setShowUploadModal(false)}
-                  style={{ flex: 1, justifyContent: 'center' }}
+                  style={{ flex: 1 }}
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   className="btn btn-primary"
-                  style={{ flex: 1, justifyContent: 'center' }}
+                  style={{ flex: 1 }}
                   disabled={isUploading || uploadNoteMutation.isPending}
                 >
                   {isUploading || uploadNoteMutation.isPending ? 'Uploading...' : 'Upload'}
@@ -1084,6 +898,6 @@ export default function NotesPage() {
           </div>
         </div>
       )}
-    </div>
+    </>
   );
 }

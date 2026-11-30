@@ -1,22 +1,29 @@
-import React, { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import AppLayout from '../components/AppLayout';
 import icons from '../components/icons';
 import { useSubjects, useCreateSubject, useDeleteSubject } from '../hooks/useSubjects';
 
-const { Plus, Edit, Trash, ChevronRight, X, Check, Clock, Folder } = icons;
+const { Plus, Edit, Trash, X, Clock, Folder, Book } = icons;
 
 export default function SubjectsPage() {
   const [showModal, setShowModal] = useState(false);
-  const [newSubject, setNewSubject] = useState({ name: '', color: '#3b82f6', icon: '📚', description: '' });
+  const [newSubject, setNewSubject] = useState({ name: '', color: '#2563eb', icon: '', description: '' });
 
-  const colorOptions = ['#3b82f6', '#22c55e', '#14b8a6', '#f59e0b', '#ec4899', '#2563eb', '#ef4444', '#06b6d4'];
-  const iconOptions = ['💻', '📐', '⚡', '🧪', '📖', '📊', '🔬', '🎨', '📚', '🌍'];
+  const colorOptions = ['#2563eb', '#15803d', '#0f766e', '#b45309', '#be185d', '#4338ca', '#b91c1c', '#0369a1'];
 
-  // TanStack Query Hooks
   const { data: subjects = [], isLoading } = useSubjects();
   const createSubjectMutation = useCreateSubject();
   const deleteSubjectMutation = useDeleteSubject();
+
+  useEffect(() => {
+    if (!showModal) return;
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') setShowModal(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [showModal]);
 
   const handleCreateSubject = (e) => {
     e.preventDefault();
@@ -25,7 +32,7 @@ export default function SubjectsPage() {
     createSubjectMutation.mutate(newSubject, {
       onSuccess: () => {
         setShowModal(false);
-        setNewSubject({ name: '', color: '#3b82f6', icon: '📚', description: '' });
+        setNewSubject({ name: '', color: '#2563eb', icon: '', description: '' });
       },
     });
   };
@@ -44,151 +51,173 @@ export default function SubjectsPage() {
 
   return (
     <>
-    <AppLayout title="Subjects" onAddClick={() => setShowModal(true)}>
-          {/* Overview */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '16px', marginBottom: '24px' }}>
-            {[
-              { label: 'Total Subjects', value: subjects.length },
-              { label: 'Total Hours', value: totalHours + 'h' },
-              { label: 'Total Tasks', value: totalTasks },
-              { label: 'Avg. Progress', value: avgProgress + '%' },
-            ].map((s) => (
-              <div key={s.label} className="card card-sm" style={{ textAlign: 'center' }}>
-                <div style={{ fontSize: '24px', fontWeight: 700, color: 'var(--accent-secondary)', marginBottom: '2px' }}>
-                  {s.value}
-                </div>
-                <div style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>{s.label}</div>
+      <AppLayout title="Subjects" onAddClick={() => setShowModal(true)}>
+        {/* Overview */}
+        <div className="stat-grid">
+          {[
+            { label: 'Total Subjects', value: subjects.length },
+            { label: 'Total Hours', value: `${totalHours}h` },
+            { label: 'Total Tasks', value: totalTasks },
+            { label: 'Avg. Progress', value: `${avgProgress}%` },
+          ].map((s) => (
+            <div key={s.label} className="stat-card">
+              <span className="stat-label">{s.label}</span>
+              <div className="stat-value" style={{ color: 'var(--accent-primary)' }}>
+                {s.value}
               </div>
-            ))}
-          </div>
-
-          {/* Subjects Grid */}
-          {isLoading ? (
-            <div style={{ textAlign: 'center', padding: '60px', color: 'var(--text-muted)' }}>
-              Loading subjects...
             </div>
-          ) : (
-            <div className="subjects-grid">
-              {subjects.map((sub) => (
+          ))}
+        </div>
+
+        {/* Subjects Grid */}
+        {isLoading ? (
+          <div style={{ textAlign: 'center', padding: '60px', color: 'var(--text-muted)' }}>
+            Loading subjects...
+          </div>
+        ) : (
+          <div className="subjects-grid">
+            {subjects.map((sub) => {
+              const color = sub.color || '#2563eb';
+              return (
                 <div key={sub.id} className="subject-card">
-                  <div className="subject-color-bar" style={{ background: sub.color || 'var(--accent-primary)' }} />
-                  <div style={{ paddingLeft: '12px' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '12px' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                        <div style={{ fontSize: '26px' }}>{sub.icon || '📚'}</div>
-                        <div>
-                          <div style={{ fontWeight: 700, fontSize: '15px' }}>{sub.name}</div>
-                          <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '1px' }}>
-                            {sub.description || 'No description'}
-                          </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '10px', marginBottom: '14px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0 }}>
+                      <div
+                        style={{
+                          width: '38px',
+                          height: '38px',
+                          borderRadius: 'var(--radius-sm)',
+                          background: `${color}16`,
+                          border: `1px solid ${color}33`,
+                          color,
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          flexShrink: 0,
+                          fontSize: '18px',
+                        }}
+                      >
+                        {sub.icon && !/^[\u{1F300}-\u{1FAFF}]/u.test(sub.icon) ? sub.icon : <Book />}
+                      </div>
+                      <div style={{ minWidth: 0 }}>
+                        <div style={{ fontWeight: 700, fontSize: '15px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                          {sub.name}
+                        </div>
+                        <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '2px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                          {sub.description || 'No description'}
                         </div>
                       </div>
-                      <div style={{ display: 'flex', gap: '4px' }}>
-                        <Link
-                          to={`/subjects/edit/${sub.id}`}
-                          className="icon-btn"
-                          style={{ width: '28px', height: '28px', border: 'none', background: 'transparent' }}
-                        >
-                          <Edit />
-                        </Link>
-                        <button
-                          className="icon-btn"
-                          onClick={() => handleDeleteSubject(sub.id)}
-                          style={{ width: '28px', height: '28px', border: 'none', background: 'transparent', color: '#ef4444' }}
-                        >
-                          <Trash />
-                        </button>
-                      </div>
                     </div>
-
-                    {/* Progress */}
-                    <div style={{ marginBottom: '12px' }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '6px' }}>
-                        <span style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>Progress</span>
-                        <span style={{ fontSize: '12px', fontWeight: 600 }}>{sub.progress || 0}%</span>
-                      </div>
-                      <div className="progress-bar">
-                        <div
-                          className="progress-fill"
-                          style={{
-                            width: `${sub.progress || 0}%`,
-                            background: `linear-gradient(90deg, ${sub.color || '#3b82f6'}, ${sub.color || '#3b82f6'}aa)`,
-                          }}
-                        />
-                      </div>
+                    <div style={{ display: 'flex', gap: '4px', flexShrink: 0 }}>
+                      <Link
+                        to={`/subjects/edit/${sub.id}`}
+                        className="icon-btn icon-btn-subtle"
+                        aria-label={`Edit ${sub.name}`}
+                        title="Edit subject"
+                      >
+                        <Edit />
+                      </Link>
+                      <button
+                        type="button"
+                        className="icon-btn icon-btn-subtle icon-btn-danger"
+                        onClick={() => handleDeleteSubject(sub.id)}
+                        aria-label={`Delete ${sub.name}`}
+                        title="Delete subject"
+                      >
+                        <Trash />
+                      </button>
                     </div>
+                  </div>
 
-                    {/* Stats Row */}
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
-                      <div style={{ display: 'flex', gap: '12px' }}>
-                        <span style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>
-                          <strong style={{ color: 'var(--text-primary)' }}>{sub.completed || 0}</strong>/{sub.tasks || 0} tasks
-                        </span>
-                        <span style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>
-                          <strong style={{ color: 'var(--text-primary)' }}>{sub.hours || 0}h</strong>
-                        </span>
-                      </div>
-                      <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
-                        <Clock /> {sub.lastStudied || 'Recently'}
+                  {/* Progress */}
+                  <div style={{ marginBottom: '14px' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '6px' }}>
+                      <span className="text-xs text-secondary font-semibold">Progress</span>
+                      <span style={{ fontSize: '12px', fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>
+                        {sub.progress || 0}%
                       </span>
                     </div>
-
-                    {/* Open Topic Folders & Notes Link */}
-                    <Link
-                      to={`/notes?subjectId=${sub.id}`}
-                      className="btn btn-secondary"
-                      style={{
-                        width: '100%',
-                        justifyContent: 'center',
-                        fontSize: '12px',
-                        padding: '6px 12px',
-                        gap: '6px',
-                        borderRadius: 'var(--radius-sm)',
-                        textDecoration: 'none',
-                        color: 'var(--text-primary)',
-                      }}
-                    >
-                      <Folder size={14} color={sub.color || 'var(--accent-primary)'} />
-                      <span>Topic Folders & Notes</span>
-                    </Link>
+                    <div className="progress-bar">
+                      <div
+                        className="progress-fill"
+                        style={{
+                          width: `${sub.progress || 0}%`,
+                          background: color,
+                        }}
+                      />
+                    </div>
                   </div>
-                </div>
-              ))}
 
-              {/* Add Subject Card */}
-              <div
-                className="subject-card"
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  cursor: 'pointer',
-                  minHeight: '160px',
-                  border: '2px dashed var(--border-color)',
-                  background: 'transparent',
-                }}
-                onClick={() => setShowModal(true)}
-              >
-                <div style={{ textAlign: 'center', color: 'var(--text-muted)' }}>
-                  <div style={{ fontSize: '32px', marginBottom: '8px' }}>+</div>
-                  <div style={{ fontSize: '14px', fontWeight: 500 }}>Add Subject</div>
+                  {/* Stats Row */}
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px', fontVariantNumeric: 'tabular-nums' }}>
+                    <div style={{ display: 'flex', gap: '12px' }}>
+                      <span className="text-xs text-secondary">
+                        <strong style={{ color: 'var(--text-primary)' }}>{sub.completed || 0}</strong>/{sub.tasks || 0} tasks
+                      </span>
+                      <span className="text-xs text-secondary">
+                        <strong style={{ color: 'var(--text-primary)' }}>{sub.hours || 0}h</strong>
+                      </span>
+                    </div>
+                    <span className="task-meta-item">
+                      <Clock /> {sub.lastStudied || 'Recently'}
+                    </span>
+                  </div>
+
+                  {/* Open Topic Folders & Notes Link */}
+                  <Link
+                    to={`/notes?subjectId=${sub.id}`}
+                    className="btn btn-secondary btn-sm btn-full"
+                    style={{ marginTop: 'auto' }}
+                  >
+                    <Folder size={14} color={color} />
+                    <span>Topic Folders & Notes</span>
+                  </Link>
                 </div>
-              </div>
-            </div>
-          )}
-    </AppLayout>
+              );
+            })}
+
+            {/* Add Subject Card */}
+            <button
+              type="button"
+              className="subject-add-card"
+              onClick={() => setShowModal(true)}
+            >
+              <Plus size={22} />
+              <span>Add Subject</span>
+            </button>
+          </div>
+        )}
+      </AppLayout>
+
       {/* Add Subject Modal */}
       {showModal && (
-        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(4px)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000 }}>
-          <div className="card" style={{ width: '460px', padding: '28px' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '24px' }}>
-              <h3 style={{ fontSize: '18px', fontWeight: 700 }}>Add New Subject</h3>
-              <button className="icon-btn" onClick={() => setShowModal(false)} style={{ border: 'none' }}><X size={16} /></button>
+        <div
+          className="modal-backdrop"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShowModal(false);
+          }}
+        >
+          <div className="card modal-card" role="dialog" aria-modal="true" aria-labelledby="add-subject-title">
+            <div className="section-header" style={{ marginBottom: '20px' }}>
+              <h3 id="add-subject-title" style={{ fontSize: '18px', fontWeight: 700 }}>
+                Add New Subject
+              </h3>
+              <button
+                type="button"
+                className="icon-btn icon-btn-subtle"
+                onClick={() => setShowModal(false)}
+                aria-label="Close dialog"
+              >
+                <X size={16} />
+              </button>
             </div>
             <form onSubmit={handleCreateSubject} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
               <div className="form-group">
-                <label className="form-label">Subject Name</label>
+                <label className="form-label" htmlFor="subject-name-input">
+                  Subject Name
+                </label>
                 <input
+                  id="subject-name-input"
                   className="form-input"
                   placeholder="e.g., Computer Science"
                   value={newSubject.name}
@@ -197,8 +226,11 @@ export default function SubjectsPage() {
                 />
               </div>
               <div className="form-group">
-                <label className="form-label">Description</label>
+                <label className="form-label" htmlFor="subject-desc-input">
+                  Description
+                </label>
                 <input
+                  id="subject-desc-input"
                   className="form-input"
                   placeholder="Brief description of topics covered"
                   value={newSubject.description}
@@ -206,60 +238,39 @@ export default function SubjectsPage() {
                 />
               </div>
 
-              {/* Icon Picker */}
-              <div className="form-group">
-                <label className="form-label">Subject Icon</label>
-                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-                  {iconOptions.map((ic) => (
-                    <div
-                      key={ic}
-                      onClick={() => setNewSubject((p) => ({ ...p, icon: ic }))}
-                      style={{
-                        width: '36px',
-                        height: '36px',
-                        borderRadius: 'var(--radius-sm)',
-                        cursor: 'pointer',
-                        fontSize: '18px',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        background: newSubject.icon === ic ? 'rgba(59,130,246,0.2)' : 'var(--bg-secondary)',
-                        border: `2px solid ${newSubject.icon === ic ? 'var(--accent-primary)' : 'var(--border-color)'}`,
-                      }}
-                    >
-                      {ic}
-                    </div>
-                  ))}
-                </div>
-              </div>
-
               {/* Color Picker */}
               <div className="form-group">
-                <label className="form-label">Choose Color</label>
+                <span className="form-label">Subject Color</span>
                 <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
                   {colorOptions.map((c) => (
-                    <div
+                    <button
                       key={c}
+                      type="button"
+                      className={`swatch-btn ${newSubject.color === c ? 'selected' : ''}`}
                       onClick={() => setNewSubject((p) => ({ ...p, color: c }))}
-                      style={{
-                        width: '28px',
-                        height: '28px',
-                        borderRadius: '50%',
-                        background: c,
-                        cursor: 'pointer',
-                        border: `3px solid ${newSubject.color === c ? 'white' : 'transparent'}`,
-                        outline: `2px solid ${newSubject.color === c ? c : 'transparent'}`,
-                      }}
+                      style={{ background: c }}
+                      aria-label={`Select color ${c}`}
+                      aria-pressed={newSubject.color === c}
                     />
                   ))}
                 </div>
               </div>
 
-              <div style={{ display: 'flex', gap: '10px', marginTop: '8px' }}>
-                <button type="button" className="btn btn-secondary" onClick={() => setShowModal(false)} style={{ flex: 1, justifyContent: 'center' }}>
+              <div style={{ display: 'flex', gap: '10px', marginTop: '6px' }}>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() => setShowModal(false)}
+                  style={{ flex: 1 }}
+                >
                   Cancel
                 </button>
-                <button type="submit" className="btn btn-primary" style={{ flex: 1, justifyContent: 'center' }} disabled={createSubjectMutation.isPending}>
+                <button
+                  type="submit"
+                  className="btn btn-primary"
+                  style={{ flex: 1 }}
+                  disabled={createSubjectMutation.isPending}
+                >
                   {createSubjectMutation.isPending ? 'Adding...' : 'Add Subject'}
                 </button>
               </div>

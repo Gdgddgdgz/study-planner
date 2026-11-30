@@ -1,81 +1,268 @@
-import React, { useState } from 'react';
-import Sidebar from '../components/Sidebar';
-import Topbar from '../components/Topbar';
+import { useState, useMemo } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import AppLayout from '../components/AppLayout';
 import icons from '../components/icons';
+import { useTasks, useToggleTask } from '../hooks/useTasks';
+import { useSubjects } from '../hooks/useSubjects';
 
-const { Check, Calendar } = icons;
-
-const results = [
-  { id: 1, title: 'Complete Data Structures Assignment', subject: 'Computer Science', subjectColor: '#3b82f6', due: 'Aug 14', priority: 'high', done: false },
-  { id: 2, title: 'Practice Integration Problems', subject: 'Mathematics', subjectColor: '#22c55e', due: 'Aug 16', priority: 'low', done: true },
-  { id: 3, title: 'Data Science Project Proposal', subject: 'Computer Science', subjectColor: '#3b82f6', due: 'Aug 20', priority: 'medium', done: false },
-];
+const { Check, Calendar, Search, X, Folder } = icons;
 
 const priorityColors = { high: 'badge-red', medium: 'badge-amber', low: 'badge-gray' };
 
+function escapeRegExp(text) {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function HighlightMatch({ text, query }) {
+  const trimmed = query.trim();
+  if (!trimmed) return text;
+  const regex = new RegExp(`(${escapeRegExp(trimmed)})`, 'gi');
+  return text.split(regex).map((part, i) =>
+    part.toLowerCase() === trimmed.toLowerCase() ? (
+      <mark
+        key={i}
+        style={{
+          background: 'var(--accent-soft)',
+          color: 'var(--accent-primary)',
+          borderRadius: '3px',
+          padding: '0 2px',
+        }}
+      >
+        {part}
+      </mark>
+    ) : (
+      part
+    )
+  );
+}
+
 export default function SearchResultsPage() {
-  const [query, setQuery] = useState('data');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const query = searchParams.get('q') || '';
+  const [activeType, setActiveType] = useState('All');
+
+  const { data: tasks = [], isLoading: loadingTasks } = useTasks('All', 'All');
+  const { data: subjects = [], isLoading: loadingSubjects } = useSubjects();
+  const toggleTaskMutation = useToggleTask();
+
+  const normalizedQuery = query.trim().toLowerCase();
+
+  const matchedTasks = useMemo(() => {
+    if (!normalizedQuery) return tasks;
+    return tasks.filter(
+      (t) =>
+        t.title?.toLowerCase().includes(normalizedQuery) ||
+        t.subject?.toLowerCase().includes(normalizedQuery)
+    );
+  }, [tasks, normalizedQuery]);
+
+  const matchedSubjects = useMemo(() => {
+    if (!normalizedQuery) return subjects;
+    return subjects.filter(
+      (s) =>
+        s.name?.toLowerCase().includes(normalizedQuery) ||
+        s.description?.toLowerCase().includes(normalizedQuery)
+    );
+  }, [subjects, normalizedQuery]);
+
+  const showTasks = activeType === 'All' || activeType === 'Tasks';
+  const showSubjects = activeType === 'All' || activeType === 'Subjects';
+  const totalCount =
+    (showTasks ? matchedTasks.length : 0) + (showSubjects ? matchedSubjects.length : 0);
+
+  const handleQueryChange = (val) => {
+    if (val.trim()) {
+      setSearchParams({ q: val }, { replace: true });
+    } else {
+      setSearchParams({}, { replace: true });
+    }
+  };
+
+  const isLoading = loadingTasks || loadingSubjects;
 
   return (
-    <div className="app-layout">
-      <Sidebar />
-      <div className="main-content">
-        <Topbar title="Search" />
-        <div className="page-content">
-          {/* Search Bar — big */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '12px', background: 'var(--bg-card)', border: '1px solid var(--accent-primary)', borderRadius: 'var(--radius-lg)', padding: '12px 20px', marginBottom: '24px' }}>
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--accent-secondary)" strokeWidth="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-            <input
-              style={{ background: 'none', border: 'none', outline: 'none', flex: 1, color: 'var(--text-primary)', fontSize: '16px', fontFamily: 'inherit' }}
-              placeholder="Search tasks, subjects..."
-              value={query}
-              onChange={e => setQuery(e.target.value)}
-            />
-            {query && <button onClick={() => setQuery('')} style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', fontSize: '16px' }}>✕</button>}
-          </div>
+    <AppLayout title="Search">
+      <div
+        className="card mb-24"
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: '12px',
+          padding: '10px 16px',
+        }}
+      >
+        <Search />
+        <input
+          type="search"
+          aria-label="Search tasks and subjects"
+          style={{
+            background: 'none',
+            border: 'none',
+            outline: 'none',
+            flex: 1,
+            color: 'var(--text-primary)',
+            fontSize: '15px',
+            fontFamily: 'inherit',
+          }}
+          placeholder="Search tasks, subjects, or descriptions..."
+          value={query}
+          onChange={(e) => handleQueryChange(e.target.value)}
+        />
+        {query && (
+          <button
+            type="button"
+            className="icon-btn icon-btn-subtle"
+            onClick={() => handleQueryChange('')}
+            aria-label="Clear search"
+          >
+            <X size={15} />
+          </button>
+        )}
+      </div>
 
-          {/* Results Summary */}
-          <div style={{ marginBottom: '16px', color: 'var(--text-secondary)', fontSize: '14px' }}>
-            Found <strong style={{ color: 'var(--text-primary)' }}>{results.length} results</strong> for "{query}"
-          </div>
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: '12px',
+          flexWrap: 'wrap',
+          marginBottom: '16px',
+        }}
+      >
+        <div className="text-sm text-secondary">
+          {isLoading ? (
+            'Searching...'
+          ) : (
+            <>
+              Showing <strong style={{ color: 'var(--text-primary)' }}>{totalCount}</strong>{' '}
+              {totalCount === 1 ? 'result' : 'results'}
+              {query.trim() ? ` for "${query.trim()}"` : ''}
+            </>
+          )}
+        </div>
 
-          {/* Filter Chips */}
-          <div className="filter-row mb-16">
-            {['All', 'Tasks', 'Subjects', 'Notes'].map(f => (
-              <button key={f} className={`filter-chip ${f === 'All' ? 'active' : ''}`}>{f}</button>
-            ))}
-          </div>
-
-          {/* Results */}
-          <div className="card" style={{ padding: '8px 24px' }}>
-            <div style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.08em', padding: '8px 0 4px' }}>Tasks ({results.length})</div>
-            {results.map(r => (
-              <div key={r.id} className="task-item">
-                <div className={`task-checkbox ${r.done ? 'done' : ''}`}>
-                  {r.done && <Check size={10} />}
-                </div>
-                <div className="task-info">
-                  <div className={`task-title ${r.done ? 'done' : ''}`}>
-                    {r.title.split(new RegExp(`(${query})`, 'gi')).map((part, i) =>
-                      part.toLowerCase() === query.toLowerCase()
-                        ? <mark key={i} style={{ background: 'rgba(59,130,246,0.3)', color: 'var(--accent-secondary)', borderRadius: '2px' }}>{part}</mark>
-                        : part
-                    )}
-                  </div>
-                  <div className="task-meta">
-                    <span className="task-meta-item"><Calendar /> {r.due}</span>
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '11px', color: r.subjectColor, fontWeight: 500 }}>
-                      <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: r.subjectColor, display: 'inline-block' }} />
-                      {r.subject}
-                    </span>
-                  </div>
-                </div>
-                <span className={`badge ${priorityColors[r.priority]}`}>{r.priority}</span>
-              </div>
-            ))}
-          </div>
+        <div className="filter-row">
+          {['All', 'Tasks', 'Subjects'].map((type) => (
+            <button
+              key={type}
+              type="button"
+              className={`filter-chip ${activeType === type ? 'active' : ''}`}
+              onClick={() => setActiveType(type)}
+            >
+              {type}
+            </button>
+          ))}
         </div>
       </div>
-    </div>
+
+      {isLoading ? (
+        <div className="card" style={{ textAlign: 'center', padding: '48px', color: 'var(--text-muted)' }}>
+          Loading workspace items...
+        </div>
+      ) : totalCount === 0 ? (
+        <div className="card empty-state">
+          <div className="empty-icon">
+            <Search />
+          </div>
+          <div className="empty-title">No matching items</div>
+          <div className="empty-text">
+            Try a different keyword or browse your tasks and subjects directly.
+          </div>
+          <div className="flex gap-12">
+            <Link to="/tasks" className="btn btn-secondary btn-sm">
+              Browse Tasks
+            </Link>
+            <Link to="/subjects" className="btn btn-primary btn-sm">
+              Browse Subjects
+            </Link>
+          </div>
+        </div>
+      ) : (
+        <div className="flex flex-col gap-16">
+          {showTasks && matchedTasks.length > 0 && (
+            <div className="card" style={{ padding: '12px 22px' }}>
+              <div className="nav-section-label" style={{ padding: '6px 0' }}>
+                Tasks ({matchedTasks.length})
+              </div>
+              {matchedTasks.map((task) => (
+                <div key={task.id} className="task-item">
+                  <button
+                    type="button"
+                    className={`task-checkbox ${task.done ? 'done' : ''}`}
+                    onClick={() => toggleTaskMutation.mutate(task.id)}
+                    aria-label={task.done ? `Mark "${task.title}" as pending` : `Mark "${task.title}" as completed`}
+                    aria-pressed={!!task.done}
+                  >
+                    {task.done && <Check size={11} />}
+                  </button>
+                  <div className="task-info">
+                    <div className={`task-title ${task.done ? 'done' : ''}`}>
+                      <HighlightMatch text={task.title} query={query} />
+                    </div>
+                    <div className="task-meta">
+                      {task.due && (
+                        <span className="task-meta-item">
+                          <Calendar /> {task.due}
+                        </span>
+                      )}
+                      {task.subject && (
+                        <span className="task-meta-item" style={{ color: 'var(--text-secondary)', fontWeight: 500 }}>
+                          {task.subject}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                  <span className={`badge ${priorityColors[task.priority] || 'badge-gray'}`}>
+                    {task.priority}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {showSubjects && matchedSubjects.length > 0 && (
+            <div className="card" style={{ padding: '16px 22px' }}>
+              <div className="nav-section-label" style={{ padding: '0 0 10px' }}>
+                Subjects ({matchedSubjects.length})
+              </div>
+              <div className="subjects-grid">
+                {matchedSubjects.map((sub) => (
+                  <Link
+                    key={sub.id}
+                    to={`/notes?subjectId=${sub.id}`}
+                    className="subject-card"
+                    style={{ textDecoration: 'none', color: 'inherit', padding: '16px' }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
+                        <span
+                          style={{
+                            width: '10px',
+                            height: '10px',
+                            borderRadius: '50%',
+                            background: sub.color || 'var(--accent-primary)',
+                            flexShrink: 0,
+                          }}
+                        />
+                        <span style={{ fontWeight: 700, fontSize: '14px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                          <HighlightMatch text={sub.name} query={query} />
+                        </span>
+                      </div>
+                      <Folder size={15} color={sub.color || 'var(--accent-primary)'} />
+                    </div>
+                    {sub.description && (
+                      <p className="text-xs text-secondary mt-8">
+                        <HighlightMatch text={sub.description} query={query} />
+                      </p>
+                    )}
+                  </Link>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+    </AppLayout>
   );
 }
